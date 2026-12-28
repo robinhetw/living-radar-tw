@@ -85,6 +85,17 @@
 **`parks-by-district.json`**：各區公園數。`listed` 官方清單全部筆數、`namedPark` 名稱含「公園」的筆數
 - 兩市清單收錄範圍不同（新北含綠帶、行政大樓等），跨市比較請用 `namedPark`，並註明只是概略比較。
 
+**`police.json`**：`name`、`type`（分局／派出所，分駐所併入派出所）、`TOWNCODE`、`county`、`town`、`address`、`lat`、`lng`
+- **臺北市 104 處都沒有座標**（官方只提供地址），`lat`、`lng` 為 `null`；新北市另有 3 處。補齊前不可計算「離最近派出所的距離」。
+- 不含大隊、交通分隊、拖吊保管場等非一般服務據點。
+
+**`fire-stations.json`**：消防分隊，欄位同上，兩市都有座標。臺北市原始座標為 TWD97 平面座標，已轉換。
+
+**`garbage-stops.json`**：垃圾車停靠點。`name`、`TOWNCODE`、`county`、`town`、`lat`、`lng`、`stops`
+- `stops` 每項是一個班次：`time` 抵達、`until` 離開（只有臺北市有）、`days` 一般垃圾與 `recycling` 資源回收的收運星期（0 為週日）
+- **臺北市來源沒有收運星期**，`days`、`recycling` 為 `null`，畫面請顯示「請查詢環保局」，不要當成每天都收。
+- `00:xx` 是午夜過後的班次。檔案較大（約 4.5 MB），前端建議依行政區拆開載入。
+
 ## 已知缺漏
 
 **活動斷層沒有資料。** 官方的活動斷層分布圖（data.gov.tw 6697）只提供圖片服務（WMS），沒有找到可下載的向量檔；活動斷層地質敏感區清單中也沒有雙北的斷層。
@@ -104,6 +115,7 @@
 4. 三芝區台安醫院（新北市三芝區興華里楓子林路42之5號）的座標需人工補上。
 5. 診所點位若要補，約 3,600 筆地址定位需約 18 點 TDX 點數，超過免費會員每月 3 點。
 6. 新北市一般公園約 1,000 筆沒有座標，且多數地址沒有門牌，地址定位效果可能有限。
+7. 臺北市 104 處、新北市 3 處警察據點的座標，是否用 TDX 地址定位補上（約 0.5 點）。
 
 ## 網站必須標示的來源
 
@@ -134,6 +146,8 @@ node data-prep/scripts/download-medical.mjs
 node data-prep/scripts/build-medical.mjs                  # 要在 build-districts 之後
 node data-prep/scripts/download-extra.mjs                 # 人口密度、避難收容處所、公園
 node data-prep/scripts/build-extra.mjs                    # 要在 build-districts 之後
+node data-prep/scripts/download-services.mjs              # 警察、消防、垃圾車
+node data-prep/scripts/build-services.mjs                 # 要在 build-districts 之後
 node --env-file=.env data-prep/scripts/geocode-hospitals.mjs   # 補醫院座標，查完再跑一次 build-medical
 node data-prep/scripts/build-medical.mjs
 ```

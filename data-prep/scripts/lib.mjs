@@ -115,3 +115,25 @@ export const dropVillage = (a) => a.replace(/(區)[^區里\d]{1,4}里/, '$1');
 export const geocodeHit = (r) => { const m = /號$/.test(r?.[0]?.Address ?? '') && r[0].Geometry.match(/POINT \(([\d.]+) ([\d.]+)\)/); return m ? { lng: Number(m[1]), lat: Number(m[2]) } : null; };
 // 「7-18號」可能是 7 到 18 號，也可能是 7之18號；依序嘗試：第一個門牌、去掉里名、「之」號
 export const addressQueries = (a) => { const q = cleanAddress(a), m = a.split('號')[0].match(/^(.*\D\d+)-(\d+)$/); return [...new Set([q, dropVillage(q), ...(m ? [`${m[1]}之${m[2]}號`] : [])])]; };
+
+const polys = (d) => (d.geometry.type === 'Polygon' ? [d.geometry.coordinates] : d.geometry.coordinates);
+export const insideDistrict = (p, d) => polys(d).some((r) => inRing([p.lng, p.lat], r[0]) && !r.slice(1).some((h) => inRing([p.lng, p.lat], h)));
+// 點到行政區邊界的距離（公尺）
+const gap = (p, d) => {
+  let m = Infinity;
+  for (const poly of polys(d)) for (const r of poly) for (let i = 1; i < r.length; i++) {
+    const [ax, ay, bx, by] = [r[i - 1], r[i]].flatMap((q) => [(q[0] - p.lng) * 100900, (q[1] - p.lat) * 110800]);
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    m = Math.min(m, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return m;
+};
+// 座標須落在所屬行政區，或離區界 200 公尺內；經緯度填反時對調；其餘視為錯誤並留空
+export const checkPoint = (lng, lat, d, name) => {
+  let p = { lng: Number(lng), lat: Number(lat) };
+  if (p.lng > 20 && p.lng < 30 && p.lat > 100) { p = { lng: p.lat, lat: p.lng }; console.log('經緯度對調', name); }
+  const near = insideDistrict(p, d) ? 0 : gap(p, d);
+  if (near <= 200) { if (near) console.log('區界附近，保留', name, Math.round(near), 'm'); return { lat: round(p.lat), lng: round(p.lng) }; }
+  console.log('座標錯誤，留空', d.properties.TOWNNAME, name, `${Math.round(near)} m`);
+  return { lat: null, lng: null };
+};

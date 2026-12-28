@@ -1,33 +1,11 @@
 // 用法：node data-prep/scripts/build-extra.mjs（要在 build-districts 之後）
 import fs from 'node:fs';
-import { inRing, parseCsv, round, writeRows } from './lib.mjs';
+import { checkPoint as check, insideDistrict as inside, parseCsv, writeRows, round } from './lib.mjs';
 const read = (id) => parseCsv(fs.readFileSync(`raw-data/extra/${id}.csv`, 'utf8').replace(/^\uFEFF/, ''));
 const D = JSON.parse(fs.readFileSync('data-prep/districts.geojson', 'utf8')).features;
-const polys = (d) => (d.geometry.type === 'Polygon' ? [d.geometry.coordinates] : d.geometry.coordinates);
-const inside = (p, d) => polys(d).some((r) => inRing([p.lng, p.lat], r[0]) && !r.slice(1).some((h) => inRing([p.lng, p.lat], h)));
-// 點到行政區邊界的距離（公尺）
-const gap = (p, d) => {
-  let m = Infinity;
-  for (const poly of polys(d)) for (const r of poly) for (let i = 1; i < r.length; i++) {
-    const [ax, ay, bx, by] = [r[i - 1], r[i]].flatMap((q) => [(q[0] - p.lng) * 100900, (q[1] - p.lat) * 110800]);
-    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
-    m = Math.min(m, Math.hypot(ax + t * dx, ay + t * dy));
-  }
-  return m;
-};
 const find = (full) => { const n = full.replace(/[\s　]/g, '').replace(/^台/, '臺'); return D.find((d) => d.properties.COUNTYNAME + d.properties.TOWNNAME === n); };
 const ours = (s) => /^([臺台]北市|新北市)./.test(s);
 const place = (d) => ({ TOWNCODE: d.properties.TOWNCODE, county: d.properties.COUNTYNAME, town: d.properties.TOWNNAME });
-// 座標須落在所屬行政區，或離區界 200 公尺內；經緯度填反時對調；其餘視為錯誤並留空
-const check = (lng, lat, d, name) => {
-  let p = { lng: Number(lng), lat: Number(lat) };
-  if (p.lng > 20 && p.lng < 30 && p.lat > 100) { p = { lng: p.lat, lat: p.lng }; console.log('經緯度對調', name); }
-  const near = inside(p, d) ? 0 : gap(p, d);
-  if (near <= 200) { if (near) console.log('區界附近，保留', name, Math.round(near), 'm'); return { lat: round(p.lat), lng: round(p.lng) }; }
-  console.log('座標錯誤，留空', d.properties.TOWNNAME, name, `${Math.round(near)} m`);
-  return { lat: null, lng: null };
-};
-
 const population = read(8410).filter((r) => ours(r.site_id)).map((r) => ({ ...place(find(r.site_id)), year: Number(r.statistic_yyy) + 1911, population: Number(r.people_total), areaKm2: Number(r.area), density: Math.round(Number(r.population_density)) }));
 writeRows('data-prep/population.json', population.sort((a, b) => a.TOWNCODE.localeCompare(b.TOWNCODE)));
 

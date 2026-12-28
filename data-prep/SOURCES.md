@@ -21,6 +21,9 @@
 | `shelters.json` | 避難收容處所點位檔 | 內政部消防署 | https://data.gov.tw/dataset/73242 | 2025-12-16 更新 | OGDL 1.0 | 815 | 0.20 MB |
 | `parks.json` | 臺北市公園基本資料；新北市河濱公園位置 | 臺北市政府工務局公園路燈工程管理處；新北市政府 | https://data.gov.tw/dataset/128366 、https://data.gov.tw/dataset/123705 | 2026-12-21、2026-08-11 更新 | OGDL 1.0 | 866 | 0.13 MB |
 | `parks-by-district.json` | 臺北市公園基本資料；新北市公園 | 同上；新北市政府 | https://data.gov.tw/dataset/128366 、https://data.gov.tw/dataset/124566 | 2026-12-21、2026-12-11 更新 | OGDL 1.0 | 41 | < 0.01 MB |
+| `police.json` | 臺北市政府警察局名稱及地址；新北市警察服務據點 | 臺北市政府警察局；新北市政府警察局 | https://data.gov.tw/dataset/130095 、https://data.gov.tw/dataset/124567 | 2026-11-04、2026-10-07 更新 | OGDL 1.0 | 282 | 0.05 MB |
+| `fire-stations.json` | 臺北市政府消防局各分隊駐地位置；新北市政府消防據點 | 臺北市政府消防局；新北市政府消防局 | https://data.gov.tw/dataset/128008 、https://data.gov.tw/dataset/123899 | 2026-10-13、2026-11-02 更新 | OGDL 1.0 | 121 | 0.02 MB |
+| `garbage-stops.json` | 臺北市垃圾車點位路線資訊；新北市垃圾車路線 | 臺北市政府環境保護局；新北市政府環境保護局 | https://data.gov.tw/dataset/136515 、https://data.gov.tw/dataset/125664 | 2026-12-15 更新 | OGDL 1.0 | 18,831 | 4.54 MB |
 
 ## 補充
 
