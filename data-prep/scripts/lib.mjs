@@ -137,3 +137,31 @@ export const checkPoint = (lng, lat, d, name) => {
   console.log('座標錯誤，留空', d.properties.TOWNNAME, name, `${Math.round(near)} m`);
   return { lat: null, lng: null };
 };
+
+// 校名、機構名稱的統一寫法
+export const normName = (s) => s.normalize('NFKC').replace(/台/g, '臺').replace(/[\s()]/g, '').replace(/^(臺北市|新北市)?(.{1,3}區)?(國立|市立|私立|縣立)?/, '').replace(/高級中等學校|高級中學/, '高中').replace(/國民小學/, '國小').replace(/國民中學/, '國中');
+// 路名門牌：統一異體字與數字，去掉郵遞區號、縣市、行政區、里、鄰，只取第一個門牌
+export const street = (a) => a.normalize('NFKC').replace(/台/g, '臺').replace(/褔/g, '福').replace(/脚/g, '腳').replace(/\s/g, '').replace(/^\d{3,6}/, '').replace(/^(臺北市|新北市|臺北縣)?(.{1,3}[區市])?/, '').replace(/^[^\d路街]{1,4}里(?=.)/, '').replace(/\d+鄰/, '').replace(/([一二三四五六七八九])(?=[段路街])/g, (c) => '一二三四五六七八九'.indexOf(c) + 1).replace(/(\d)-(\d)/, '$1之$2').match(/^.*?\d+(之\d+)?(?=號)/)?.[0];
+const edits = (a, b) => {
+  let p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+  return p[b.length];
+};
+// 門牌相容：最後的號碼相同，且其餘最多差兩個字（容許錯字）
+export const compatible = (a, b) => { const x = street(a), y = street(b); return Boolean(x && y) && x.match(/\d+$/)[0] === y.match(/\d+$/)[0] && edits(x, y) <= 2; };
+
+// 座標交叉驗證：與同區內同名的公車站、垃圾車停靠點，或同路段門牌相差 20 號內的停靠點比較。
+// 回傳最近佐證的距離（公尺），沒有佐證則為 null
+export const makeEvidence = (districts, bus, garbage) => {
+  const at = new Map(districts.map((d) => [d.properties.TOWNCODE, { d, bus: null, stops: [] }]));
+  const road = (s) => s.replace(/\d+(之\d+)?$/, ''), num = (s) => Number(s.match(/(\d+)(之\d+)?$/)[1]);
+  for (const g of garbage) if (g.lat !== null) at.get(g.TOWNCODE).stops.push({ ...g, st: g.name.includes('號') ? street(g.name) : null });
+  return (r) => {
+    const t = at.get(r.TOWNCODE), st = street(r.address);
+    t.bus ??= bus.filter((b) => insideDistrict(b, t.d));
+    const key = normName(r.name).replace(/(實驗|實)?(國中|國小|高中).*$/, (m) => m.match(/國中|國小|高中/)[0]);
+    const named = (x) => key.length >= 4 && x.name.includes(key);
+    const near = [...t.bus.filter(named), ...t.stops.filter((g) => named(g) || (g.st && st && road(g.st) === road(st) && Math.abs(num(g.st) - num(st)) <= 20))];
+    return near.length ? Math.min(...near.map((x) => Math.hypot((x.lat - r.lat) * 110800, (x.lng - r.lng) * 100900))) : null;
+  };
+};

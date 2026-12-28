@@ -1,6 +1,6 @@
-// 用法：node data-prep/scripts/build-extra.mjs（要在 build-districts 之後）
+// 用法：node data-prep/scripts/build-extra.mjs（要在 build-districts、build-transit、build-services 之後）
 import fs from 'node:fs';
-import { checkPoint as check, insideDistrict as inside, parseCsv, writeRows, round } from './lib.mjs';
+import { checkPoint as check, makeEvidence, insideDistrict as inside, parseCsv, writeRows, round } from './lib.mjs';
 const read = (id) => parseCsv(fs.readFileSync(`raw-data/extra/${id}.csv`, 'utf8').replace(/^\uFEFF/, ''));
 const D = JSON.parse(fs.readFileSync('data-prep/districts.geojson', 'utf8')).features;
 const find = (full) => { const n = full.replace(/[\s　]/g, '').replace(/^台/, '臺'); return D.find((d) => d.properties.COUNTYNAME + d.properties.TOWNNAME === n); };
@@ -11,11 +11,26 @@ writeRows('data-prep/population.json', population.sort((a, b) => a.TOWNCODE.loca
 
 // 來源含管理人姓名與電話，不輸出
 const yes = (v) => (v === '是' ? true : v === '否' ? false : null);
-writeRows('data-prep/shelters.json', read(73242).filter((r) => ours(r['縣市及鄉鎮市區'])).map((r) => {
+const shelters = read(73242).filter((r) => ours(r['縣市及鄉鎮市區'])).map((r) => {
   const d = find(r['縣市及鄉鎮市區']), name = r['避難收容處所名稱'].trim();
   return { name, ...place(d), address: r['避難收容處所地址'].trim(), ...check(r['經度'], r['緯度'], d, name), capacity: Number(r['預計收容人數']) || null,
     hazards: r['適用災害類別'].split(/[,，、]/).map((s) => s.trim()).filter(Boolean), indoor: yes(r['室內']), outdoor: yes(r['室外']), accessible: yes(r['適合避難弱者安置']) };
-}));
+});
+// 來源有整區座標錯位的情形（點仍在區內），因此再以公車站與垃圾車停靠點交叉驗證
+const json = (f) => JSON.parse(fs.readFileSync(`data-prep/${f}.json`, 'utf8'));
+const evidence = makeEvidence(D, json('transit').filter((s) => s.type === 'bus'), json('garbage-stops'));
+const gaps = new Map(shelters.filter((s) => s.lat !== null).map((s) => [s, evidence(s)]));
+const FAR = 600, tally = {};
+for (const [s, m] of gaps) if (m !== null) { const t = (tally[s.county + s.town] ??= { ok: 0, bad: 0 }); t[m > FAR ? 'bad' : 'ok']++; }
+// 有佐證者過半不符的行政區，整區座標都不採用
+const broken = new Set(Object.entries(tally).filter(([, t]) => t.bad >= 5 && t.bad > t.ok).map(([k]) => k));
+console.log('整區不採用', [...broken].map((k) => `${k} ${JSON.stringify(tally[k])}`).join() || '無', '；其他不符的區', Object.entries(tally).filter(([k, t]) => t.bad && !broken.has(k)).map(([k, t]) => `${k}${t.bad}/${t.bad + t.ok}`).join(' '));
+for (const s of shelters) {
+  const m = gaps.get(s);
+  s.coordStatus = s.lat === null ? 'missing' : broken.has(s.county + s.town) || m > FAR ? 'rejected' : m === null ? 'unverified' : 'verified';
+  if (s.coordStatus === 'rejected') s.lat = s.lng = null;
+}
+writeRows('data-prep/shelters.json', shelters);
 
 const taipei = JSON.parse(fs.readFileSync('raw-data/extra/128366.csv', 'utf8')), ntpc = read(124566), river = read(123705);
 const parks = taipei.map((p) => {

@@ -15,9 +15,10 @@
 
 **`liquefaction.geojson`**：`TYPE`、`Yr`
 - `HIGH` 高潛勢、`MED` 中潛勢、`LOW` 低潛勢
-- `NOT`：**官方圖例沒有定義，待確認**，請勿自行當成「安全」
+- 已濾除官方未著色的 `TYPE = NOT`（多為岩盤／山坡／台地或未調查區），只保留 `HIGH`、`MED`、`LOW`
+- 轉網格時，落於紅黃綠三區之外的點位不扣分，畫面標示為「未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）」，不要直接標成「保證安全」
 - `Yr`：`2021`、`2026` 或 `null`
-- 只以 bbox 篩選，沒有裁切。部分圖形遠超出雙北，其中一個 `NOT` 圖形涵蓋臺灣大範圍。
+- 只以 bbox 篩選，沒有裁切。部分圖形超出雙北。
 
 **`incinerators.json`**：`name`、`address`、`lat`、`lng`。來源的經緯度欄位標反，已修正。
 基隆天外天焚化廠在 bbox 內但不屬於雙北，未收錄。
@@ -75,7 +76,8 @@
 
 **`shelters.json`**：`name`、`TOWNCODE`、`county`、`town`、`address`、`lat`、`lng`、`capacity`、`hazards`（適用災害）、`indoor`、`outdoor`、`accessible`（適合避難弱者）
 - 務必依 `hazards` 篩選：不是每處都適用淹水或土石流。
-- 6 筆來源座標明顯錯誤，`lat`、`lng` 為 `null`。
+- `coordStatus`：`verified` 514 處有公車站或垃圾車停靠點佐證；`unverified` 238 處無佐證資料；`rejected` 57 處與佐證相差超過 600 公尺；`missing` 6 處來源座標明顯錯誤。後兩者 `lat`、`lng` 為 `null`。
+- **新莊區整區沒有座標**：來源的點雖在區內，但有佐證的 31 處中 26 處不符，研判整區錯位，因此全部不採用。
 - 來源含管理人姓名與電話，已移除，請勿加回。
 
 **`parks.json`**：公園點位。`name`、`type`、`TOWNCODE`、`county`、`town`、`lat`、`lng`、`areaM2`
@@ -87,14 +89,27 @@
 
 **`police.json`**：`name`、`type`（分局／派出所，分駐所併入派出所）、`TOWNCODE`、`county`、`town`、`address`、`lat`、`lng`
 - **臺北市 104 處都沒有座標**（官方只提供地址），`lat`、`lng` 為 `null`；新北市另有 3 處。補齊前不可計算「離最近派出所的距離」。
+- `coordStatus`：`conflict` 8 處與公車站或垃圾車停靠點相差超過 600 公尺，保留官方座標，使用前請人工確認。
 - 不含大隊、交通分隊、拖吊保管場等非一般服務據點。
 
-**`fire-stations.json`**：消防分隊，欄位同上，兩市都有座標。臺北市原始座標為 TWD97 平面座標，已轉換。
+**`fire-stations.json`**：消防分隊，欄位同上，兩市都有座標。臺北市原始座標為 TWD97 平面座標，已轉換。`coordStatus` 為 `conflict` 的有 4 處。
 
 **`garbage-stops.json`**：垃圾車停靠點。`name`、`TOWNCODE`、`county`、`town`、`lat`、`lng`、`stops`
 - `stops` 每項是一個班次：`time` 抵達、`until` 離開（只有臺北市有）、`days` 一般垃圾與 `recycling` 資源回收的收運星期（0 為週日）
 - **臺北市來源沒有收運星期**，`days`、`recycling` 為 `null`，畫面請顯示「請查詢環保局」，不要當成每天都收。
 - `00:xx` 是午夜過後的班次。檔案較大（約 4.5 MB），前端建議依行政區拆開載入。
+
+**`schools.json`**：國小、國中、高中。`code`、`name`、`levels`（可有多個，例如高中附設國中）、`public`、`TOWNCODE`、`county`、`town`、`address`、`lat`、`lng`、`coordStatus`
+- 616 校中 479 校有座標，137 校為 `null`（臺北 62、新北 75），新莊區 24 校全部缺漏。**補齊前不要計算「離最近學校的距離」**，否則缺座標的地區會被低估。
+- 國中小併校在名錄中分列兩筆（例如桃子腳國中(小)），座標相同。
+- 不含特殊教育學校、進修學校與外國僑民學校。
+
+**`preschools.json`**：幼兒園。`type` 為公立／非營利／私立，其餘欄位同上
+- 1,727 園只有 359 園有座標，且多為公立學校附設，不適合做點位或距離分析，請用各區統計。
+- `type` 的「非營利」依園名判斷。
+
+**`schools-by-district.json`**：各區校數與園數。`elementary`、`juniorHigh`、`seniorHigh`、`preschoolPublic`、`preschoolNonprofit`、`preschoolPrivate`
+- 高中附設國中同時計入國中與高中。跨區比較請搭配 `population.json` 換算。
 
 ## 已知缺漏
 
@@ -108,14 +123,14 @@
 
 ## 待確認
 
-1. 液化 `TYPE = NOT` 的意義。
-2. 官方說明淹水潛勢圖「僅供防災相關業務使用」。已決定以畫面加註處理（文字見上方 `flood.geojson`）；若要更確定，可向水利署確認。
-
-3. 活動斷層：可向地質調查及礦業管理中心詢問是否提供山腳斷層等的向量檔。
-4. 三芝區台安醫院（新北市三芝區興華里楓子林路42之5號）的座標需人工補上。
-5. 診所點位若要補，約 3,600 筆地址定位需約 18 點 TDX 點數，超過免費會員每月 3 點。
-6. 新北市一般公園約 1,000 筆沒有座標，且多數地址沒有門牌，地址定位效果可能有限。
-7. 臺北市 104 處、新北市 3 處警察據點的座標，是否用 TDX 地址定位補上（約 0.5 點）。
+1. 官方說明淹水潛勢圖「僅供防災相關業務使用」。已決定以畫面加註處理（文字見上方 `flood.geojson`）；若要更確定，可向水利署確認。
+2. 活動斷層：可向地質調查及礦業管理中心詢問是否提供山腳斷層等的向量檔。
+3. 三芝區台安醫院（新北市三芝區興華里楓子林路42之5號）的座標需人工補上。
+4. 診所點位若要補，約 3,600 筆地址定位需約 18 點 TDX 點數，超過免費會員每月 3 點。
+5. 新北市一般公園約 1,000 筆沒有座標，且多數地址沒有門牌，地址定位效果可能有限。
+6. 臺北市 104 處、新北市 3 處警察據點的座標，是否用 TDX 地址定位補上（約 0.5 點）。
+7. `shelters.json` 新莊區座標錯位，可向消防署或新北市政府反映。
+8. `police.json`、`fire-stations.json` 標為 `conflict` 的 12 處需人工確認。
 
 ## 網站必須標示的來源
 
@@ -138,16 +153,18 @@ node data-prep/scripts/build-liquefaction.mjs
 node data-prep/scripts/build-incinerators.mjs
 node data-prep/scripts/build-rent.mjs
 node data-prep/scripts/build-transit.mjs
+node data-prep/scripts/download-services.mjs              # 警察、消防、垃圾車
+node data-prep/scripts/build-services.mjs                 # 要在 build-districts、build-transit 之後
+node data-prep/scripts/download-extra.mjs                 # 人口密度、避難收容處所、公園
+node data-prep/scripts/build-extra.mjs                    # 要在 build-services 之後
+node data-prep/scripts/download-schools.mjs
+node data-prep/scripts/build-schools.mjs                  # 要在 build-extra 之後
 node --env-file=.env data-prep/scripts/download-air.mjs
 node data-prep/scripts/build-air.mjs
 node data-prep/scripts/download-slope.mjs                 # RAR 需要 bsdtar，Windows 內建
 node data-prep/scripts/build-slope.mjs
 node data-prep/scripts/download-medical.mjs
 node data-prep/scripts/build-medical.mjs                  # 要在 build-districts 之後
-node data-prep/scripts/download-extra.mjs                 # 人口密度、避難收容處所、公園
-node data-prep/scripts/build-extra.mjs                    # 要在 build-districts 之後
-node data-prep/scripts/download-services.mjs              # 警察、消防、垃圾車
-node data-prep/scripts/build-services.mjs                 # 要在 build-districts 之後
 node --env-file=.env data-prep/scripts/geocode-hospitals.mjs   # 補醫院座標，查完再跑一次 build-medical
 node data-prep/scripts/build-medical.mjs
 ```
