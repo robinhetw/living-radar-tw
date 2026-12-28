@@ -1,0 +1,156 @@
+/**
+ * 六軸評分常數（唯一來源）。所有權重、半徑、封頂值都在這裡，元件與 Worker 不得另寫數字。
+ *
+ * 狀態：Stage 0 初版。數值是依常理設定的假設，尚未用真實資料驗證，
+ * Stage 3 會以 CALIBRATION_POINTS 的五個測點校正。
+ *
+ * 共同規則
+ * - 每軸 0–100 分，越高越好；計算後 clamp 到 0–100，再四捨五入為整數。
+ * - 正面軸（交通、採買）從 0 分往上加；負面軸（安靜、嫌惡、災害）從 100 分往下扣。
+ * - 資料載入失敗或缺漏時，該軸為 null（顯示「資料缺漏」），不可當成 0 筆計算。
+ *   一軸有多個來源時，任一來源失敗即整軸為 null，不以部分資料計分。
+ *   唯一例外：液化等級 0（該地區無評估資料）仍計分，見第 6 軸。
+ * - 不計算六軸總分：各軸重要性因人而異，總分會誤導。
+ *
+ * 共用函式（d = 距離，單位公尺）
+ *   saturate(n, cap)       = min(n / cap, 1)
+ *   decay(d, full, zero)   = 1                            當 d <= full
+ *                          = (zero - d) / (zero - full)   當 full < d < zero
+ *                          = 0                            當 d >= zero
+ */
+
+// ---------------------------------------------------------------- 地理範圍
+
+/** 雙北邊界框。框內仍可能是基隆、桃園或海面，需再以網格的行政區代碼（0 = 非雙北）判斷。 */
+export const BBOX = {
+  minLat: 24.67,
+  maxLat: 25.3,
+  minLng: 121.28,
+  maxLng: 122.01,
+} as const;
+
+/**
+ * 北緯 25° 平面近似：
+ *   distance = hypot(latDiff * METERS_PER_DEG_LAT, lngDiff * METERS_PER_DEG_LNG)
+ */
+export const METERS_PER_DEG_LAT = 111_320;
+export const METERS_PER_DEG_LNG = 100_950;
+
+/** 掃描半徑（公尺）。 */
+export const SCAN_RADIUS_M = 500;
+/** 唯一例外：最近軌道車站（捷運、台鐵、高鐵）的搜尋半徑（公尺）。 */
+export const RAIL_SEARCH_RADIUS_M = 800;
+
+// ---------------------------------------------------------------- 1. 交通便利
+
+/**
+ * 分數 = rail.points    * decay(最近軌道車站距離, fullWithinM, zeroAtM)
+ *      + bus.points     * saturate(500m 內公車站牌數, cap)
+ *      + youbike.points * saturate(500m 內 YouBike 站數, cap)
+ *
+ * - 軌道車站包含捷運、台鐵與高鐵，只看最近一站；轉乘或多鐵共構不加分。
+ *   800m 內無站時，此項得 0 分。
+ * - 公車以「站名」去重：同名的去返程與多支站牌算 1 站。
+ */
+export const TRANSIT = {
+  rail: { points: 50, fullWithinM: 200, zeroAtM: RAIL_SEARCH_RADIUS_M },
+  bus: { points: 30, cap: 10 },
+  youbike: { points: 20, cap: 5 },
+} as const;
+
+// ---------------------------------------------------------------- 2. 採買便利
+
+/**
+ * 分數 = supermarket.points * saturate(500m 內超市數, cap)
+ *      + convenience.points * saturate(500m 內便利商店數, cap)
+ */
+export const SHOPPING = {
+  supermarket: { points: 55, cap: 3 },
+  convenience: { points: 45, cap: 8 },
+} as const;
+
+// ---------------------------------------------------------------- 3. 空氣品質
+
+/**
+ * 分數 = 最近有效測站的 AQI，在 breakpoints 之間線性內插；AQI >= 300 為 0 分。
+ * 轉折點對齊環境部 AQI 分級上限（50 / 100 / 150 / 200 / 300）。
+ */
+export const AIR = {
+  breakpoints: [
+    { aqi: 0, score: 100 },
+    { aqi: 50, score: 85 },
+    { aqi: 100, score: 60 },
+    { aqi: 150, score: 35 },
+    { aqi: 200, score: 15 },
+    { aqi: 300, score: 0 },
+  ],
+  /** 最近測站超過此距離時照常計分，但標示「測站較遠，僅供參考」。 */
+  farStationM: 10_000,
+  /** 資料超過此時數時標示「資料較舊」（排程每 4 小時一次，容許漏跑一次）。 */
+  staleAfterHours: 9,
+  /** 資料超過此時數時視為缺漏，該軸為 null。 */
+  expireAfterHours: 24,
+} as const;
+
+// ---------------------------------------------------------------- 4. 安靜程度
+
+/**
+ * 分數 = 100
+ *      - elevatedRoad.maxPenalty * decay(最近高架道路取樣點距離, fullWithinM, zeroAtM)
+ *      - nightMarket.maxPenalty  * decay(最近夜市距離, fullWithinM, zeroAtM)
+ *      - temple.maxPenalty       * saturate(500m 內宮廟數, cap)
+ *
+ * - 三項上限合計 100。
+ * - 高架道路每 50m 取樣一點，距離最多高估約 25m（垂直距離很近時）。
+ * - 宮廟排除教會與佛堂。
+ * - 這是由周邊設施推估的結果，不是實測分貝。
+ */
+export const QUIET = {
+  elevatedRoad: { maxPenalty: 45, fullWithinM: 50, zeroAtM: 300 },
+  nightMarket: { maxPenalty: 35, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
+  temple: { maxPenalty: 20, cap: 5 },
+} as const;
+
+// ---------------------------------------------------------------- 5. 嫌惡避雷
+
+/**
+ * 分數 = 100 - Σ 各類 maxPenalty * decay(該類最近一處的距離, fullWithinM, zeroAtM)
+ *
+ * - 四類上限合計 100。每類只看最近一處，同類多處不重複扣分。
+ */
+export const NUISANCE = {
+  incinerator: { maxPenalty: 40, fullWithinM: 200, zeroAtM: SCAN_RADIUS_M },
+  funeral: { maxPenalty: 30, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
+  substation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },
+  gasStation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },
+} as const;
+
+// ---------------------------------------------------------------- 6. 災害安全
+
+/**
+ * 分數 = 100 - liquefactionPenalty[液化等級] - floodPenalty[淹水等級]
+ *
+ * 兩個等級都取自所選點位所在的 100m 網格，不做 500m 範圍統計。
+ *
+ * 液化等級：0 = 無評估資料、1 = 低潛勢、2 = 中潛勢、3 = 高潛勢
+ *   等級 0 不扣分，但介面必須標示「無液化評估資料」，不可寫成「安全」。
+ * 淹水等級（24 小時 500mm 情境）：以深度 h（公尺）區分，含下限、不含上限
+ *   0 = h < 0.3、1 = 0.3 <= h < 0.5、2 = 0.5 <= h < 1、3 = h >= 1
+ *
+ * 不含山崩、土石流與斷層，山坡地的分數可能偏高，介面需註明。
+ */
+export const DISASTER = {
+  liquefactionPenalty: [0, 5, 20, 40],
+  floodPenalty: [0, 25, 45, 60],
+} as const;
+
+// ---------------------------------------------------------------- 校正測點
+
+/** Stage 3 必跑的五個校正測點。 */
+export const CALIBRATION_POINTS = [
+  { id: 'shilin', name: '士林站', lat: 25.0935, lng: 121.5262 },
+  { id: 'jiantan', name: '劍潭站', lat: 25.0849, lng: 121.5251 },
+  { id: 'taipei-main', name: '台北車站', lat: 25.0478, lng: 121.517 },
+  { id: 'ximen', name: '西門站', lat: 25.0421, lng: 121.5081 },
+  { id: 'banqiao', name: '板橋站', lat: 25.0143, lng: 121.4637 },
+] as const;
