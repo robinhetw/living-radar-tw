@@ -17,6 +17,10 @@
 | `large-landslide.geojson` | 115年度94處大規模崩塌潛勢區影響範圍 | 農業部 | https://data.gov.tw/dataset/176528 | 115 年度 | OGDL 1.0 | 3 | 0.01 MB |
 | `hospitals.json` | 健保特約醫事機構：醫學中心、區域醫院、地區醫院 | 衛生福利部中央健康保險署 | https://data.gov.tw/dataset/39280 、39281、39282 | 2026-12-27 更新 | OGDL 1.0 | 83 | 0.02 MB |
 | `clinics-by-district.json` | 健保特約醫事機構：診所 | 衛生福利部中央健康保險署 | https://data.gov.tw/dataset/39283 | 2026-12-27 更新 | OGDL 1.0 | 41 | < 0.01 MB |
+| `population.json` | 114年各鄉鎮市區人口密度 | 內政部戶政司 | https://data.gov.tw/dataset/8410 | 2025 年底 | OGDL 1.0 | 41 | < 0.01 MB |
+| `shelters.json` | 避難收容處所點位檔 | 內政部消防署 | https://data.gov.tw/dataset/73242 | 2025-12-16 更新 | OGDL 1.0 | 815 | 0.20 MB |
+| `parks.json` | 臺北市公園基本資料；新北市河濱公園位置 | 臺北市政府工務局公園路燈工程管理處；新北市政府 | https://data.gov.tw/dataset/128366 、https://data.gov.tw/dataset/123705 | 2026-12-21、2026-08-11 更新 | OGDL 1.0 | 866 | 0.13 MB |
+| `parks-by-district.json` | 臺北市公園基本資料；新北市公園 | 同上；新北市政府 | https://data.gov.tw/dataset/128366 、https://data.gov.tw/dataset/124566 | 2026-12-21、2026-12-11 更新 | OGDL 1.0 | 41 | < 0.01 MB |
 
 ## 補充
 

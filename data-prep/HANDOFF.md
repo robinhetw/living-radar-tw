@@ -69,6 +69,22 @@
 - 不提供診所點位：臺北市有座標，但新北市 4,000 多家只有約 12% 有座標，放在一起比較會不公平。
 - 是家數不是密度，跨區比較前請先除以人口或面積。
 
+**`population.json`**：`TOWNCODE`、`county`、`town`、`year`、`population`、`areaKm2`、`density`（人／平方公里）
+- 可用 `TOWNCODE` 與 `clinics-by-district.json`、`parks-by-district.json` 對應，換算每萬人家數。
+- 是戶籍人口，不是實際居住人口。
+
+**`shelters.json`**：`name`、`TOWNCODE`、`county`、`town`、`address`、`lat`、`lng`、`capacity`、`hazards`（適用災害）、`indoor`、`outdoor`、`accessible`（適合避難弱者）
+- 務必依 `hazards` 篩選：不是每處都適用淹水或土石流。
+- 6 筆來源座標明顯錯誤，`lat`、`lng` 為 `null`。
+- 來源含管理人姓名與電話，已移除，請勿加回。
+
+**`parks.json`**：公園點位。`name`、`type`、`TOWNCODE`、`county`、`town`、`lat`、`lng`、`areaM2`
+- **新北市只有河濱公園有點位**，一般公園官方沒有座標。不可用這份計算「離最近公園的距離」來比較兩市。
+- `areaM2` 只有臺北市公園清單有。環東公園來源座標錯誤，為 `null`。
+
+**`parks-by-district.json`**：各區公園數。`listed` 官方清單全部筆數、`namedPark` 名稱含「公園」的筆數
+- 兩市清單收錄範圍不同（新北含綠帶、行政大樓等），跨市比較請用 `namedPark`，並註明只是概略比較。
+
 ## 已知缺漏
 
 **活動斷層沒有資料。** 官方的活動斷層分布圖（data.gov.tw 6697）只提供圖片服務（WMS），沒有找到可下載的向量檔；活動斷層地質敏感區清單中也沒有雙北的斷層。
@@ -87,6 +103,7 @@
 3. 活動斷層：可向地質調查及礦業管理中心詢問是否提供山腳斷層等的向量檔。
 4. 三芝區台安醫院（新北市三芝區興華里楓子林路42之5號）的座標需人工補上。
 5. 診所點位若要補，約 3,600 筆地址定位需約 18 點 TDX 點數，超過免費會員每月 3 點。
+6. 新北市一般公園約 1,000 筆沒有座標，且多數地址沒有門牌，地址定位效果可能有限。
 
 ## 網站必須標示的來源
 
@@ -115,6 +132,8 @@ node data-prep/scripts/download-slope.mjs                 # RAR 需要 bsdtar，
 node data-prep/scripts/build-slope.mjs
 node data-prep/scripts/download-medical.mjs
 node data-prep/scripts/build-medical.mjs                  # 要在 build-districts 之後
+node data-prep/scripts/download-extra.mjs                 # 人口密度、避難收容處所、公園
+node data-prep/scripts/build-extra.mjs                    # 要在 build-districts 之後
 node --env-file=.env data-prep/scripts/geocode-hospitals.mjs   # 補醫院座標，查完再跑一次 build-medical
 node data-prep/scripts/build-medical.mjs
 ```
