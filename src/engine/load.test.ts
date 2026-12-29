@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { PENDING_SOURCES } from '../config/sources.ts';
 import { CALIBRATION_POINTS } from '../config/scoring.ts';
+import { GRID_COLS, GRID_ROWS } from '../lib/grid.ts';
 import { createEvaluator } from './evaluate.ts';
 import { loadDataset, readAqi, type ReadJson } from './load.ts';
 
@@ -46,6 +47,29 @@ test('a missing or broken file only marks its own source', async (t) => {
     now,
   );
   assert.deepEqual(broken.failedSources, [...PENDING_SOURCES, 'hazard']);
+});
+
+test('an empty file or an impossible hazard level is a failure, not a perfect score', async (t) => {
+  t.mock.method(console, 'warn', () => undefined);
+  const load = (name: string, change: (data: Record<string, never>) => unknown) =>
+    loadDataset(async (file) => (file === name ? change((await readCommitted(file)) as never) : readCommitted(file)), now);
+  const none = { names: { chars: '', codes: '' }, name: '', lat: '', lng: '' };
+  const noLines = { counts: '', lat: '', lng: '' };
+  const cells = GRID_ROWS * GRID_COLS;
+  const level4 = `*4${(cells - 1).toString(36)}`;
+  const cases = {
+    incinerator: await load('incinerator.json', () => none),
+    'one OSM kind': await load('osm.json', (d) => ({ ...d, points: { ...(d.points as unknown as object), funeral: none } })),
+    'one road class': await load('osm.json', (d) => ({ ...d, roads: { ...(d.roads as unknown as object), primary: noLines } })),
+    'hazard level 4': await load('hazard.json', (d) => ({ ...d, flood: level4 })),
+    'hazard all zero': await load('hazard.json', (d) => ({ ...d, flood: cells.toString(36) })),
+  };
+  assert.deepEqual(
+    Object.values(cases).map(({ failedSources }) => failedSources.at(-1)),
+    ['incinerator', 'osm', 'osm', 'hazard', 'hazard'],
+  );
+  for (const { failedSources } of Object.values(cases)) assert.equal(failedSources.length, PENDING_SOURCES.length + 1);
+  await assert.rejects(load('district.json', (d) => ({ ...d, district: cells.toString(36) })));
 });
 
 test('without the district file nothing can be scored', async () => {

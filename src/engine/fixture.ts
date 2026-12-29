@@ -20,8 +20,8 @@ export function createFixture(): Dataset {
   add('youbike', '丙站', 50, 50);
   add('supermarket', '超市', 200, 0);
   add('convenience', '便利商店', 0, 200);
-  add('elevatedRoad', '高架道路', 280, 0);
-  add('elevatedRoad', '高架道路', 280, 50);
+  add('venue', '酒吧', 0, -250);
+  add('venue', '範圍外的酒吧', 0, -350);
   add('gasStation', '加油站', 0, 400);
   const near = add('airStation', '近的測站', 2000, 0) - 1;
   const far = add('airStation', '遠的測站', 9000, 0) - 1;
@@ -30,6 +30,12 @@ export function createFixture(): Dataset {
   );
   return {
     facilities,
+    // 南北向的道路，兩個端點都離中心很遠，最近的位置在線段中間。
+    roads: [
+      { road: 'expressway', line: [offsetM(CENTER, 280, -900), offsetM(CENTER, 280, 900)] },
+      { road: 'secondary', line: [offsetM(CENTER, 90, -900), offsetM(CENTER, 90, 900)] },
+      { road: 'primary', line: [offsetM(CENTER, 250, -900), offsetM(CENTER, 250, 900)] },
+    ],
     airStations: new Map([
       [near, { aqi: 50, ageHours: 1, pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 } }],
       [far, { aqi: 100, ageHours: 1, pm25: null }],

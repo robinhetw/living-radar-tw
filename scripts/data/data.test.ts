@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DISTRICTS } from '../../src/config/districts.ts';
 import { groupPlaces } from '../../src/engine/load.ts';
-import { distanceM, offsetM } from '../../src/lib/geo.ts';
+import { distanceM, nearestOnLine, offsetM, type LatLng } from '../../src/lib/geo.ts';
 import { cellCenter, GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
-import { unpackCells, unpackPoints } from '../../src/lib/packed.ts';
+import { unpackCells, unpackLines, unpackPoints } from '../../src/lib/packed.ts';
 import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
-import { packCells, packPoints } from './pack.ts';
+import { readFileSync } from 'node:fs';
+import { atLeast } from './limits.ts';
+import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
+import { packCells, packLines, packPoints } from './pack.ts';
 import type { Geometry, Ring } from './raster.ts';
+import { buildRoads, type RawRoadPoint } from './roads.ts';
 import {
   buildRents,
   cleanName,
@@ -129,9 +133,92 @@ test('samples of one place become one facility; places and single points stay ap
   assert.equal(groupPlaces(unpackPoints(packPoints(osmPoints(raw, 'nightMarket')))).length, 1);
 });
 
-test('elevated road samples carry no name', () => {
-  const [point] = osmPoints([{ kind: 'elevatedRoad', name: '市民大道', lat: 25, lng: 121.5 }], 'elevatedRoad');
-  assert.equal(point?.name, '');
+test('nightlife and malls become one kind', () => {
+  const at = { lat: 25, lng: 121.5 };
+  const raw = ['nightlife', 'mall', 'temple'].map((kind) => ({ kind, name: kind, ...at }));
+  assert.deepEqual(osmPoints(raw, 'venue').map((p) => p.name), ['nightlife', 'mall']);
+});
+
+// ---------------------------------------------------------------- 道路
+
+const ORIGIN = { lat: 25, lng: 121.5 };
+/** 由 [東, 北] 公尺的轉折點連成的路段，每 50m 取樣一點。 */
+function road(line: number, kind: RawRoadPoint['road'] | 'elevated', ...corners: [number, number][]): RawRoadPoint[] {
+  const base = kind === 'elevated' ? { kind: 'elevatedRoad' as const } : { kind: 'mainRoad' as const, road: kind };
+  const at = ([east, north]: [number, number]) => ({ ...base, line, ...offsetM(ORIGIN, east, north) });
+  return corners.flatMap((to, i) => {
+    if (i === 0) return [at(to)];
+    const from = corners[i - 1]!;
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 50);
+    return Array.from({ length: steps }, (_, s) =>
+      at([0, 1].map((k) => from[k]! + ((to[k]! - from[k]!) * (s + 1)) / steps) as [number, number]),
+    );
+  });
+}
+const keepAll = (points: readonly LatLng[]) => [...points];
+
+test('touching stretches join, and the second carriageway is dropped', () => {
+  const roads = buildRoads(
+    [
+      ...road(1, 'primary', [0, 0], [500, 0]),
+      ...road(2, 'primary', [1500, 0], [500, 0]),
+      // 對向車道，之後分岔往北。
+      ...road(3, 'primary', [0, 15], [600, 15], [600, 400]),
+      ...road(4, 'motorway', [0, 0], [300, 0]),
+      ...road(5, 'elevated', [300, 0], [600, 0]),
+    ],
+    keepAll,
+  );
+  assert.equal(roads.primary.length, 2);
+  const [main, branch] = roads.primary.sort((a, b) => a[0]!.lat - b[0]!.lat);
+  assert.equal(main!.length, 2, 'a straight road needs only its two ends');
+  assert.ok(Math.abs(distanceM(main![0]!, main![1]!) - 1500) < 0.1);
+  assert.ok(branch!.some((p) => distanceM(p, offsetM(ORIGIN, 600, 400)) < 0.1));
+  // 國道、快速道路與高架道路屬於同一級。
+  assert.equal(roads.expressway.length, 1);
+  assert.deepEqual(roads.secondary, []);
+});
+
+test('road lines keep their shape within the tolerance after packing', () => {
+  const curve: [number, number][] = Array.from({ length: 40 }, (_, i) => [i * 60, 300 * Math.sin(i / 5)]);
+  const points = road(1, 'secondary', ...curve);
+  const unpacked = unpackLines(packLines(buildRoads(points, keepAll).secondary));
+  assert.equal(unpacked.length, 1);
+  assert.ok(unpacked[0]!.length < points.length / 3);
+  for (const p of points) assert.ok(nearestOnLine(p, unpacked[0]!).distanceM < 28);
+  assert.throws(() => unpackLines({ ...packLines([points]), lat: 'A' }));
+});
+
+test('roads out of reach are cut off, and unknown classes stop the build', () => {
+  const west = (points: readonly LatLng[]) => points.filter((p) => p.lng < offsetM(ORIGIN, 210, 0).lng);
+  const [line] = buildRoads(road(1, 'primary', [0, 0], [1000, 0]), west).primary;
+  assert.ok(Math.abs(distanceM(line![0]!, line![1]!) - 200) < 0.1);
+  assert.throws(() => buildRoads(road(1, 'tertiary' as 'primary', [0, 0], [100, 0]), keepAll));
+});
+
+test('the night market missing from osm.json is added once, as one place', () => {
+  const { markets } = JSON.parse(readFileSync('scripts/data/night-markets.json', 'utf8')) as { markets: NightMarket[] };
+  const add = (points: RawOsmPoint[]) => supplementNightMarkets(points, markets, () => undefined);
+  const existing: RawOsmPoint = { kind: 'nightMarket', name: '甲夜市', lat: 25, lng: 121.5, place: 3 };
+  const added = add([existing]);
+  const groups = groupPlaces(osmPoints([existing, ...added], 'nightMarket'));
+  assert.deepEqual(groups.map((g) => g.name).sort(), ['新莊廟街夜市', '甲夜市']);
+  assert.ok(added.every((p) => p.place === 4));
+  // 街道上任何位置離最近取樣點不超過半個間距。
+  const { lines } = markets[0]!;
+  for (const [lng, lat] of lines.flatMap((l) => l.coordinates)) {
+    assert.ok(added.some((p) => distanceM(p, { lat, lng }) <= 41));
+  }
+
+  const same = (name: string, east: number) => ({ kind: 'nightMarket', name, ...offsetM(added[0]!, east, 0) });
+  assert.deepEqual(add([same('新莊廟街觀光夜市', 100)]), [], 'already in osm.json');
+  assert.equal(add([same('新莊廟街夜市', 5000)]).length, added.length, 'the same name far away is another place');
+});
+
+test('too few records stop the build', () => {
+  assert.throws(() => atLeast('funeral', []));
+  assert.throws(() => atLeast('funeral', Array(5000), 1), 'samples do not count as places');
+  assert.equal(atLeast('incinerator', Array(6)).length, 6);
 });
 
 // ---------------------------------------------------------------- 租金

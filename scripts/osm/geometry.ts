@@ -95,22 +95,35 @@ export function lengthM(line: Ring): number {
   return sum;
 }
 
-/** 沿線等距取點，間距不超過 spacingM，首尾各留半個間距；線上任何位置離最近取樣點都不超過 spacingM / 2。 */
-export function sampleLine(line: Ring, spacingM: number): Coord[] {
-  const total = lengthM(line);
-  const count = Math.max(1, Math.ceil(total / spacingM));
+/** 線上距離起點 positions[i] 公尺處的點；positions 須由小到大。 */
+function pointsAlong(line: Ring, positions: readonly number[]): Coord[] {
   const points: Coord[] = [];
   let walked = 0;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1]!, line[i]!];
     const step = distanceM(toLatLng(a), toLatLng(b));
-    for (let at; points.length < count && (at = ((points.length + 0.5) * total) / count) <= walked + step; ) {
+    for (let at; points.length < positions.length && (at = positions[points.length]!) <= walked + step; ) {
       const t = step === 0 ? 0 : (at - walked) / step;
       points.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
     }
     walked += step;
   }
   // 浮點誤差可能讓最後一點落在線尾之外。
-  if (points.length < count && line.length > 0) points.push(line.at(-1)!);
+  if (points.length < positions.length && line.length > 0) points.push(line.at(-1)!);
   return points;
+}
+
+/** 沿線等距取點，間距不超過 spacingM，首尾各留半個間距；線上任何位置離最近取樣點都不超過 spacingM / 2。 */
+export function sampleLine(line: Ring, spacingM: number): Coord[] {
+  const total = lengthM(line);
+  const count = Math.max(1, Math.ceil(total / spacingM));
+  return pointsAlong(line, Array.from({ length: count }, (_, i) => ((i + 0.5) * total) / count));
+}
+
+/** 同 sampleLine，但首尾兩端都取點，依序相連即可還原整條線；至少兩點。 */
+export function sampleWithEnds(line: Ring, spacingM: number): Coord[] {
+  const total = lengthM(line);
+  const count = Math.max(1, Math.ceil(total / spacingM));
+  const inner = Array.from({ length: count - 1 }, (_, i) => ((i + 1) * total) / count);
+  return [line[0]!, ...pointsAlong(line, inner), line.at(-1)!];
 }

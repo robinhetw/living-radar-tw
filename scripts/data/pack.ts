@@ -1,12 +1,15 @@
 /** 資料檔的緊湊編碼（編碼端），格式見 src/lib/packed.ts。相同輸入必定得到相同輸出。 */
 import { BBOX } from '../../src/config/scoring.ts';
+import type { LatLng } from '../../src/lib/geo.ts';
 import {
   COORD_SCALE,
+  LINE_SCALE,
   predictCell,
   SHORT_CODES,
   TEXT_SYMBOLS,
   VLQ_ALPHABET,
   type NamedPoint,
+  type PackedLines,
   type PackedPoints,
   type PackedText,
 } from '../../src/lib/packed.ts';
@@ -102,6 +105,34 @@ export function packPoints(points: readonly NamedPoint[]): PackedPoints {
     previous = point;
   }
   return { names: packText(names.join('\n')), ...packed };
+}
+
+/** 排序的帶寬，約 2 公里：同一帶內由西到東，前後兩條線才會相近。 */
+const BAND = 200;
+
+export function packLines(lines: readonly (readonly LatLng[])[]): PackedLines {
+  const quantised = lines
+    .map((line) =>
+      line
+        .map((p) => ({
+          x: Math.round((p.lng - BBOX.minLng) * LINE_SCALE),
+          y: Math.round((p.lat - BBOX.minLat) * LINE_SCALE),
+        }))
+        .filter((p, i, all) => i === 0 || p.x !== all[i - 1]!.x || p.y !== all[i - 1]!.y),
+    )
+    .filter((line) => line.length > 1)
+    .sort(([a], [b]) => Math.floor(a!.y / BAND) - Math.floor(b!.y / BAND) || a!.x - b!.x || a!.y - b!.y);
+  const packed = { counts: '', lat: '', lng: '' };
+  let previous = { x: 0, y: 0 };
+  for (const line of quantised) {
+    packed.counts += encodeVlq(line.length);
+    for (const point of line) {
+      packed.lat += encodeVlq(point.y - previous.y);
+      packed.lng += encodeVlq(point.x - previous.x);
+      previous = point;
+    }
+  }
+  return packed;
 }
 
 export function packCells(cells: Uint8Array, cols: number): string {

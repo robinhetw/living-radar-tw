@@ -1,10 +1,11 @@
 /** 每軸一句評分原因。只使用計分當下的輸入，因此不會與畫面上的分數矛盾。 */
 import type { AxisId } from '../config/axes.ts';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels.ts';
+import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES } from '../config/labels.ts';
 import { AIR, NUISANCE, QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring.ts';
 import { PENDING_AXES } from '../config/sources.ts';
 import type { AxisInputs } from '../engine/types.ts';
-import type { Score } from './score.ts';
+import { roughMeters } from './geo.ts';
+import { quietPenalties, type Score } from './score.ts';
 
 const MISSING_REASON = '資料缺漏，此軸不計分';
 const PENDING_REASON = '部分資料尚未接入，此軸暫不計分';
@@ -59,15 +60,17 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `最近測站（${meters(stationM)}）${ageHours} 小時前的 AQI 為 ${aqi}${notes.join('')}`;
     }
     case 'quiet': {
-      // 剛好在影響範圍邊緣時扣分會捨入為 0，以分數為準才不會說「扣分」卻是滿分。
-      if (score === 100) return '附近沒有會扣分的高架道路、夜市或宮廟';
-      const { elevatedRoadM, nightMarketM, temples } = inputs.quiet;
+      const { roads, nightMarketM, venues, templeM } = inputs.quiet;
+      const { road, nightMarket, venue, temple } = quietPenalties(inputs.quiet)!;
       const sources = [
-        elevatedRoadM! < QUIET.elevatedRoad.zeroAtM &&
-          `${KIND_NAMES.elevatedRoad}（約 ${meters(elevatedRoadM!)}）`,
-        nightMarketM! < QUIET.nightMarket.zeroAtM && `${KIND_NAMES.nightMarket}（${meters(nightMarketM!)}）`,
-        temples! > 0 && `${KIND_NAMES.temple}（${SCAN} ${temples} 間）`,
+        road && `${ROAD_NAMES[road]}（約 ${meters(roughMeters(roads![road]))}）`,
+        nightMarket > 0 && `${KIND_NAMES.nightMarket}（${meters(nightMarketM!)}）`,
+        venue > 0 && `${KIND_NAMES.venue}（${QUIET.venue.radiusM} 公尺內 ${venues} 處）`,
+        temple > 0 && `${KIND_NAMES.temple}（${meters(templeM!)}）`,
       ].filter(Boolean);
+      if (sources.length === 0) return '附近沒有會扣分的主要道路、夜市、商圈或宮廟';
+      // 都在影響範圍邊緣，合計捨入後為 0。
+      if (score === 100) return `${sources.join('、')}影響很小，扣不到 1 分`;
       return `扣分來自${sources.join('、')}`;
     }
     case 'nuisance': {

@@ -14,7 +14,12 @@ const base: AxisInputs = {
   transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
   shopping: { supermarkets: 3, convenienceStores: 8 },
   air: { aqi: 45, ageHours: 2, stationM: 2345, pm25: null },
-  quiet: { elevatedRoadM: FAR, nightMarketM: FAR, temples: 0 },
+  quiet: {
+    roads: { expressway: FAR, primary: FAR, secondary: FAR },
+    nightMarketM: FAR,
+    venues: 0,
+    templeM: FAR,
+  },
   nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
   disaster: { flood: 0, liquefaction: 2 },
 };
@@ -65,15 +70,25 @@ test('空氣：正常、較遠且較舊、過期、缺漏', () => {
 });
 
 test('安靜與嫌惡：只列出真的會扣分的設施', () => {
-  assert.equal(reason('quiet'), '附近沒有會扣分的高架道路、夜市或宮廟');
+  assert.equal(reason('quiet'), '附近沒有會扣分的主要道路、夜市、商圈或宮廟');
   assert.equal(
-    reason('quiet', { elevatedRoadM: 120, nightMarketM: 300, temples: 2 }),
-    '扣分來自高架道路（約 120 公尺）、夜市（300 公尺）、宮廟（500 公尺內 2 間）',
+    reason('quiet', {
+      roads: { expressway: 118, primary: 190, secondary: 20 },
+      nightMarketM: 300,
+      venues: 1,
+      templeM: 80,
+    }),
+    '扣分來自高架或快速道路（約 120 公尺）、夜市（300 公尺）、宮廟（80 公尺）',
   );
-  // 高架道路在掃描範圍內，但已超過影響距離。
+  // 夜市與娛樂場所只列實際計入的一項；宮廟已超過影響距離。
   assert.equal(
-    reason('quiet', { elevatedRoadM: 400, nightMarketM: FAR, temples: 1 }),
-    '扣分來自宮廟（500 公尺內 1 間）',
+    reason('quiet', { ...base.quiet, nightMarketM: 450, venues: 4, templeM: 400 }),
+    '扣分來自娛樂場所與商場（300 公尺內 4 處）',
+  );
+  // 扣分合計捨入後為 0：說法要與明細的「扣不到 1 分」一致。
+  assert.equal(
+    reason('quiet', { ...base.quiet, roads: { expressway: FAR, primary: 198, secondary: FAR } }),
+    '主要幹道（約 200 公尺）影響很小，扣不到 1 分',
   );
   assert.equal(reason('nuisance'), '500 公尺內沒有會扣分的嫌惡設施');
   assert.equal(
@@ -106,7 +121,7 @@ test('災害：未列入液化分級時照實說明，任何等級都不寫「�
 test('任一來源缺漏時整軸都說明不計分', () => {
   assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing('transit'));
   assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing('shopping'));
-  assert.equal(reason('quiet', { elevatedRoadM: null, nightMarketM: 1, temples: 1 }), missing('quiet'));
+  assert.equal(reason('quiet', { ...base.quiet, roads: null }), missing('quiet'));
   assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing('nuisance'));
   assert.equal(reason('disaster', null), missing('disaster'));
 });

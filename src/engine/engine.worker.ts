@@ -19,7 +19,7 @@ async function readJson(file: string): Promise<unknown> {
 }
 
 const ready = loadDataset(readJson, new Date()).then((dataset) => {
-  scope.postMessage({ type: 'facilities', facilities: dataset.facilities });
+  scope.postMessage({ type: 'facilities', facilities: dataset.facilities, roads: dataset.roads });
   return createEvaluator(dataset);
 });
 // Worker 內未處理的 Promise 錯誤不會觸發頁面端的 onerror，要自行通知。

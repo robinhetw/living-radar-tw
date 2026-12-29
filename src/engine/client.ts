@@ -5,7 +5,7 @@ import type { EngineMessage, Query } from './types.ts';
 type Result = Extract<EngineMessage, { type: 'result' }>;
 
 interface Handlers {
-  onFacilities(facilities: Extract<EngineMessage, { type: 'facilities' }>['facilities']): void;
+  onFacilities(message: Pick<Extract<EngineMessage, { type: 'facilities' }>, 'facilities' | 'roads'>): void;
   /** isCommitted：這是最近一次完整查詢的結果，不是拖曳中的分數。 */
   onResult(result: Result, isCommitted: boolean): void;
   onError(): void;
@@ -41,7 +41,7 @@ export function createEngine(handlers: Handlers): Engine {
 
   worker.onmessage = ({ data }: MessageEvent<EngineMessage>) => {
     if (data.type === 'facilities') {
-      handlers.onFacilities(data.facilities);
+      handlers.onFacilities(data);
       return;
     }
     if (data.type === 'error') {

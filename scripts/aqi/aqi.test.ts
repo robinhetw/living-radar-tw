@@ -231,7 +231,11 @@ test('the command fails cleanly without a usable key and makes no request', () =
   const cli = (key?: string) => {
     const env = { ...process.env, MOENV_API_KEY: key };
     if (key === undefined) delete env.MOENV_API_KEY;
-    return spawnSync(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', 'scripts/aqi/update.ts', out], { env, encoding: 'utf8' });
+    return spawnSync(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', 'scripts/aqi/update.ts', out], {
+      env,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
   };
   const missing = cli();
   assert.equal(missing.status, 1);

@@ -31,9 +31,7 @@ export default function FacilityCard({ point, items, onMove, onClose }: Props) {
           <li key={id}>
             <strong>{name}</strong>
             <span>
-              {kind === 'elevatedRoad' ? '高架道路取樣點（沿路每 50m 一點）' : KIND_NAMES[kind]}
-              ，距離 {point} {kind === 'elevatedRoad' && '約 '}
-              {formatDistance(distanceM)}
+              {KIND_NAMES[kind]}，距離 {point} {formatDistance(distanceM)}
             </span>
           </li>
         ))}

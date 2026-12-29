@@ -40,6 +40,17 @@ export interface NamedPoint extends LatLng {
   name: string;
 }
 
+/** 道路座標以 1/10000 度為單位（約 10m）；道路本身就有寬度，不需要更精確。 */
+export const LINE_SCALE = 10_000;
+
+/** 多條折線依序相連存放，座標只存與前一點的差。 */
+export interface PackedLines {
+  /** 每條線的點數。 */
+  counts: string;
+  lat: string;
+  lng: string;
+}
+
 const VLQ_VALUES = new Map([...VLQ_ALPHABET].map((char, i) => [char, i]));
 
 function decodeVlq(text: string): number[] {
@@ -102,6 +113,31 @@ export function unpackPoints(packed: PackedPoints): NamedPoint[] {
       lng: Number((BBOX.minLng + x / COORD_SCALE).toFixed(5)),
     };
   });
+}
+
+export function unpackLines(packed: PackedLines): LatLng[][] {
+  const [counts, lat, lng] = [packed.counts, packed.lat, packed.lng].map(decodeVlq) as [
+    number[],
+    number[],
+    number[],
+  ];
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (lat.length !== total || lng.length !== total || counts.some((n) => n < 2)) {
+    throw new Error('Packed lines are damaged');
+  }
+  let at = 0;
+  let y = 0;
+  let x = 0;
+  return counts.map((n) =>
+    Array.from({ length: n }, () => {
+      y += lat[at]!;
+      x += lng[at++]!;
+      return {
+        lat: Number((BBOX.minLat + y / LINE_SCALE).toFixed(4)),
+        lng: Number((BBOX.minLng + x / LINE_SCALE).toFixed(4)),
+      };
+    }),
+  );
 }
 
 /** 由西、南、西南三格預測：區域內部與多數邊界都猜得中，只需記下猜錯的格子。 */

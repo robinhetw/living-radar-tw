@@ -1,8 +1,8 @@
 /**
  * 六軸評分常數（唯一來源）。所有權重、半徑、封頂值都在這裡，元件與 Worker 不得另寫數字。
  *
- * 狀態：Stage 3 以 CALIBRATION_POINTS 的五個測點與全區分布檢查過。採買的上限已調整；
- * 安靜軸會再加入其他噪音來源；其餘維持 Stage 0 依常理設定的數值。
+ * 狀態：Stage 3 以 CALIBRATION_POINTS 的五個測點與全區分布檢查過。採買的上限與
+ * 安靜的公式已調整；其餘維持 Stage 0 依常理設定的數值。
  *
  * 共同規則
  * - 每軸 0–100 分，越高越好；計算後 clamp 到 0–100，再四捨五入為整數。
@@ -98,20 +98,30 @@ export const AIR = {
 // ---------------------------------------------------------------- 4. 安靜程度
 
 /**
- * 分數 = 100
- *      - elevatedRoad.maxPenalty * decay(最近高架道路取樣點距離, fullWithinM, zeroAtM)
- *      - nightMarket.maxPenalty  * decay(最近夜市距離, fullWithinM, zeroAtM)
- *      - temple.maxPenalty       * saturate(500m 內宮廟數, cap)
+ * 分數 = 100 - 道路 - 人潮 - 宮廟
  *
- * - 三項上限合計 100。
- * - 高架道路每 50m 取樣一點，距離最多高估約 25m（垂直距離很近時）。
- * - 宮廟排除教會與佛堂。
+ * - 道路：三個等級各取最近一條，算 maxPenalty * decay(距離, fullWithinM, zeroAtM)，只扣最多的一項。
+ *   同時靠近多條道路不重複扣分。
+ *     expressway  高架道路、國道與快速道路（OSM 的 motorway、trunk）
+ *     primary     主要幹道（多為省道與市區主幹道）
+ *     secondary   次要幹道
+ * - 人潮：夜市與娛樂商圈都代表人多，常在同一個地方，因此只扣較多的一項。
+ *     nightMarket  maxPenalty * decay(最近夜市距離, fullWithinM, zeroAtM)
+ *     venue        maxPenalty * saturate(radiusM 內的娛樂場所與商場數, cap)
+ * - 宮廟：maxPenalty * decay(最近宮廟距離, fullWithinM, zeroAtM)。不含教會、佛堂與佛教寺院。
+ *
+ * - 三項上限合計 95，因此最低 5 分。
  * - 這是由周邊設施推估的結果，不是實測分貝。
  */
 export const QUIET = {
-  elevatedRoad: { maxPenalty: 45, fullWithinM: 50, zeroAtM: 300 },
+  roads: {
+    expressway: { maxPenalty: 50, fullWithinM: 50, zeroAtM: 300 },
+    primary: { maxPenalty: 40, fullWithinM: 30, zeroAtM: 200 },
+    secondary: { maxPenalty: 30, fullWithinM: 30, zeroAtM: 150 },
+  },
   nightMarket: { maxPenalty: 35, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
-  temple: { maxPenalty: 20, cap: 5 },
+  venue: { maxPenalty: 30, cap: 6, radiusM: 300 },
+  temple: { maxPenalty: 10, fullWithinM: 50, zeroAtM: 300 },
 } as const;
 
 // ---------------------------------------------------------------- 5. 嫌惡避雷

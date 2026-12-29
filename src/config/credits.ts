@@ -78,7 +78,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     source: 'air',
   },
   {
-    use: '商店、高架道路、夜市、宮廟、加油站、變電所、殯葬設施',
+    use: '商店、主要道路、夜市、娛樂場所與商場、宮廟、加油站、變電所、殯葬設施',
     agency: 'OpenStreetMap 貢獻者',
     dataset: 'OpenStreetMap',
     version: '2026-12-28 資料',

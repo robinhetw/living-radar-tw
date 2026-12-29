@@ -12,7 +12,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { POINT_IDS, type PointId } from '../config/axes.ts';
 import { BASEMAPS, basemapRequest } from '../config/basemaps.ts';
 import { BBOX, SCAN_RADIUS_M } from '../config/scoring.ts';
-import type { Facility } from '../engine/types.ts';
+import type { Facility, Road } from '../engine/types.ts';
 import { circleRing, offsetM, type LatLng } from '../lib/geo.ts';
 import { HAS_FINE_POINTER } from '../lib/layout.ts';
 import { withChineseLabels } from './labels.ts';
@@ -32,13 +32,8 @@ const BLANK_STYLE: StyleSpecification = {
 };
 
 const FACILITY_MIN_ZOOM = 14;
-/**
- * 點擊與設施點邊緣的容許距離（px）。放得太寬，密集處會有太多點擊變成查看設施而不是選點；
- * 高架道路的點連成一線，因此更小。
- */
-const HIT_SLOP = HAS_FINE_POINTER
-  ? { facility: 4, elevatedRoad: 1 }
-  : { facility: 6, elevatedRoad: 2 };
+/** 點擊與設施點邊緣的容許距離（px）。放得太寬，密集處會有太多點擊變成查看設施而不是選點。 */
+const HIT_SLOP = HAS_FINE_POINTER ? 4 : 6;
 /** 點位重疊時最多列出的筆數。 */
 const MAX_HITS = 3;
 const PIN_STEP_M = 50;
@@ -50,7 +45,7 @@ const SOURCE_FACILITIES = 'app-facilities';
 const SOURCE_CIRCLE = 'app-circle';
 const SOURCE_CONNECTOR = 'app-connector';
 const LAYER_FACILITIES = 'app-facilities';
-const LAYER_ELEVATED_ROADS = 'app-elevated-roads';
+const LAYER_ROADS = 'app-roads';
 
 export type MapStatus = 'loading' | 'ready' | 'failed';
 
@@ -69,7 +64,7 @@ export interface MapEvents {
 
 export interface MapController {
   setPoints(points: Record<PointId, LatLng>, active: PointId): void;
-  setFacilities(facilities: Facility[]): void;
+  setFeatures(facilities: Facility[], roads: Road[]): void;
   setTarget(target: Facility | null): void;
   /** 標示的設施或目前地點不在畫面內時，移動地圖讓兩者都看得到。 */
   revealTarget(): void;
@@ -214,12 +209,26 @@ export function createMapController(
       source: SOURCE_CIRCLE,
       paint: { 'line-color': POINT_COLORS[active], 'line-width': 2 },
     });
+    // 只供辨識，不能點擊：道路貫穿整個市區，會搶走大部分選點的點擊。
+    map.addLayer({
+      id: LAYER_ROADS,
+      type: 'line',
+      source: SOURCE_FACILITIES,
+      minzoom: FACILITY_MIN_ZOOM,
+      filter: ['==', ['get', 'kind'], 'mainRoad'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#7c3aed',
+        'line-opacity': 0.3,
+        'line-width': ['match', ['get', 'road'], 'expressway', 6, 'primary', 4, 2],
+      },
+    });
     map.addLayer({
       id: LAYER_FACILITIES,
       type: 'circle',
       source: SOURCE_FACILITIES,
       minzoom: FACILITY_MIN_ZOOM,
-      filter: ['!=', ['get', 'kind'], 'elevatedRoad'],
+      filter: ['!=', ['get', 'kind'], 'mainRoad'],
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 17, 7],
         'circle-color': [
@@ -229,7 +238,7 @@ export function createMapController(
           '#0e7490',
           ['supermarket', 'convenience'],
           '#15803d',
-          ['nightMarket', 'temple'],
+          ['nightMarket', 'venue', 'temple'],
           '#7c3aed',
           ['incinerator', 'funeral', 'substation', 'gasStation'],
           '#be123c',
@@ -238,14 +247,6 @@ export function createMapController(
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': 1,
       },
-    });
-    map.addLayer({
-      id: LAYER_ELEVATED_ROADS,
-      type: 'circle',
-      source: SOURCE_FACILITIES,
-      minzoom: FACILITY_MIN_ZOOM,
-      filter: ['==', ['get', 'kind'], 'elevatedRoad'],
-      paint: { 'circle-radius': 2, 'circle-color': '#7c3aed' },
     });
     map.addLayer({
       id: 'app-connector',
@@ -414,19 +415,17 @@ export function createMapController(
 
   /** 點擊處的設施，由近到遠；縮放不足時圖層不顯示，因此不會有結果。 */
   function facilitiesAt({ x, y }: { x: number; y: number }): Facility[] {
-    const query = (layer: string, slop: number) =>
-      map.getLayer(layer)
-        ? map.queryRenderedFeatures([[x - slop, y - slop], [x + slop, y + slop]], { layers: [layer] })
-        : [];
-    const hits = [
-      ...query(LAYER_FACILITIES, HIT_SLOP.facility),
-      ...query(LAYER_ELEVATED_ROADS, HIT_SLOP.elevatedRoad),
-    ].flatMap(({ properties }) => facilityById.get(Number(properties.id)) ?? []);
+    if (!map.getLayer(LAYER_FACILITIES)) return [];
+    const area: [[number, number], [number, number]] = [
+      [x - HIT_SLOP, y - HIT_SLOP],
+      [x + HIT_SLOP, y + HIT_SLOP],
+    ];
+    const hits = map.queryRenderedFeatures(area, { layers: [LAYER_FACILITIES] }).flatMap(({ properties }) => facilityById.get(Number(properties.id)) ?? []);
     const pixels = (f: Facility) => {
       const p = map.project([f.lng, f.lat]);
       return Math.hypot(p.x - x, p.y - y);
     };
-    // 同名的公車站牌與同一條高架道路只留最近的一點。
+    // 同名的公車站牌只留最近的一點。
     const unique = new Map<string, Facility>();
     for (const f of hits.sort((a, b) => pixels(a) - pixels(b))) {
       const key = `${f.kind}/${f.name}`;
@@ -442,10 +441,8 @@ export function createMapController(
     if (found.length > 0) events.onInspect(found, position);
     else events.onPick(position);
   });
-  for (const layer of [LAYER_FACILITIES, LAYER_ELEVATED_ROADS]) {
-    map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
-    map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
-  }
+  map.on('mouseenter', LAYER_FACILITIES, () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', LAYER_FACILITIES, () => (map.getCanvas().style.cursor = ''));
 
   let dotsVisible: boolean | null = null;
   function updateDotsVisible(): void {
@@ -498,13 +495,19 @@ export function createMapController(
       }
       if (!dragging && needsReveal(points[active])) fitCircle();
     },
-    setFacilities(facilities) {
+    setFeatures(facilities, roads) {
       facilityById = new Map(facilities.map((f) => [f.id, f]));
-      facilityData = collection(
-        facilities.map(({ id, kind, lng, lat }) =>
+      facilityData = collection([
+        ...facilities.map(({ id, kind, lng, lat }) =>
           feature({ type: 'Point', coordinates: [lng, lat] }, { id, kind }),
         ),
-      );
+        ...roads.map(({ road, line }) =>
+          feature(
+            { type: 'LineString', coordinates: line.map((p) => [p.lng, p.lat]) },
+            { kind: 'mainRoad', road },
+          ),
+        ),
+      ]);
       setData(SOURCE_FACILITIES, facilityData);
     },
     setTarget(next) {
@@ -517,6 +520,8 @@ export function createMapController(
           targetMarker = new Marker({ element }).setLngLat(next).addTo(map);
         }
       }
+      // 道路標示在離地點最近的位置，地點移動後會跟著改變。
+      if (next) targetMarker?.setLngLat(next);
       target = next;
       setData(SOURCE_CONNECTOR, connectorData());
     },

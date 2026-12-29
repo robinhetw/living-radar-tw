@@ -4,21 +4,25 @@
  * 網格以另一種方法核對：對原始多邊形逐點計算繞數（winding number），不使用 raster.ts 的掃描線。
  * 100m 網格必然在邊界附近與原始圖形不同，因此分成「離邊界 100m 內」與「其餘」統計。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import Flatbush from 'flatbush';
 import {
   BBOX,
   METERS_PER_DEG_LAT,
   METERS_PER_DEG_LNG,
+  QUIET,
   RAIL_SEARCH_RADIUS_M,
   SCAN_RADIUS_M,
 } from '../../src/config/scoring.ts';
-import { distanceM, inBbox, type LatLng } from '../../src/lib/geo.ts';
+import type { Road, RoadClass } from '../../src/engine/types.ts';
+import { distanceM, inBbox, nearestOnLine, offsetM, type LatLng } from '../../src/lib/geo.ts';
 import { cellCenter, cellIndex, CELL_M, decodeCell, GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
+import { createEvaluator } from '../../src/engine/evaluate.ts';
 import { loadDataset } from '../../src/engine/load.ts';
 import { clipToSearchArea } from './clip.ts';
 import { DISTRICT_SHARE, districtCode, floodLevel, HAZARD_SHARE, liquefactionLevel, type Feature } from './grid.ts';
 import { polygonsOf, SUB } from './raster.ts';
+import { splitLines, type RawRoadPoint } from './roads.ts';
 
 const RAW = 'raw-data/data-prep';
 const POINTS = 200_000;
@@ -240,6 +244,66 @@ for (const [kind, matches] of [
     .reduce((a, b) => Math.max(a, b));
   console.log(`${kind.padEnd(8)} 原始 ${originals.length} 筆、資料檔 ${packed.length} 筆，座標最多差 ${worst.toFixed(1)}m，範圍外 ${packed.filter((p) => !inBbox(p)).length} 筆`);
   if (originals.length !== packed.length || worst > 5) failed = true;
+}
+
+// ---------------------------------------------------------------- 道路
+
+/** 以簡化後與原始道路分別計算距離與安靜程度。距離只看原始道路在影響範圍內的情形。 */
+const RAW_OSM = process.env.OSM_JSON ?? 'raw-data/osm/osm.json';
+const MAX_ROAD_ERROR = 1.5;
+
+/** 到某一級道路的最近距離；500m 內沒有時為 Infinity。 */
+function createRoadDistance(roads: readonly Road[]) {
+  const segments = roads.flatMap(({ road, line }) => line.slice(1).map((to, i) => ({ road, ends: [line[i]!, to] })));
+  const index = new Flatbush(segments.length);
+  for (const { ends } of segments) {
+    const x = ends.map((p) => p.lng * METERS_PER_DEG_LNG);
+    const y = ends.map((p) => p.lat * METERS_PER_DEG_LAT);
+    index.add(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y));
+  }
+  index.finish();
+  return (p: LatLng, road: RoadClass) => {
+    const [x, y] = [p.lng * METERS_PER_DEG_LNG, p.lat * METERS_PER_DEG_LAT];
+    return index
+      .search(x - SCAN_RADIUS_M, y - SCAN_RADIUS_M, x + SCAN_RADIUS_M, y + SCAN_RADIUS_M)
+      .filter((i) => segments[i]!.road === road)
+      .reduce((nearest, i) => Math.min(nearest, nearestOnLine(p, segments[i]!.ends).distanceM), Infinity);
+  };
+}
+
+if (existsSync(RAW_OSM)) {
+  const { points: osmPoints } = JSON.parse(readFileSync(RAW_OSM, 'utf8')) as { points: { kind: string }[] };
+  const roadPoints = osmPoints.filter((p) => p.kind === 'elevatedRoad' || p.kind === 'mainRoad');
+  const variants = [dataset.roads, splitLines(roadPoints as unknown as RawRoadPoint[])].map((roads) => ({
+    evaluate: createEvaluator({ ...dataset, roads }),
+    nearest: createRoadDistance(roads),
+  }));
+  const rail = dataset.facilities.filter((f) => f.kind === 'rail');
+  const nearStation = () =>
+    offsetM(rail[Math.floor(random() * rail.length)]!, (random() * 2 - 1) * SCAN_RADIUS_M, (random() * 2 - 1) * SCAN_RADIUS_M);
+  const anywhere = () => points[Math.floor(random() * points.length)]!;
+  for (const [area, pick] of [['車站附近', nearStation], ['雙北全區', anywhere]] as const) {
+    const scoreErrors: number[] = [];
+    const distanceErrors: number[] = [];
+    while (scoreErrors.length < 20_000) {
+      const p = pick();
+      const [packed, exact] = variants.map(({ evaluate }) => evaluate(p, [], false).evaluation);
+      if (packed?.status !== 'ok' || exact?.status !== 'ok') continue;
+      scoreErrors.push(Math.abs(packed.scores.quiet! - exact.scores.quiet!));
+      for (const road of Object.keys(QUIET.roads) as RoadClass[]) {
+        const [simplified, original] = variants.map(({ nearest }) => nearest(p, road));
+        if (original! < QUIET.roads[road].zeroAtM) distanceErrors.push(Math.abs(simplified! - original!));
+      }
+    }
+    const describe = (errors: number[], unit: string) => {
+      errors.sort((a, b) => a - b);
+      const at = (share: number) => errors[Math.floor((errors.length - 1) * share)]!.toFixed(0);
+      const mean = errors.reduce((a, b) => a + b, 0) / errors.length;
+      return `平均 ${mean.toFixed(1)}、中位數 ${at(0.5)}、95% 在 ${at(0.95)} 以內、最多 ${at(1)} ${unit}`;
+    };
+    console.log(`道路簡化的誤差（${area}）：距離${describe(distanceErrors, '公尺')}；安靜程度${describe(scoreErrors, '分')}`);
+    if (scoreErrors.reduce((a, b) => a + b, 0) / scoreErrors.length > MAX_ROAD_ERROR) failed = true;
+  }
 }
 
 if (failed) {

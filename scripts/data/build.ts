@@ -6,21 +6,26 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
+import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
 import type { LatLng } from '../../src/lib/geo.ts';
 import { GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import type { NamedPoint } from '../../src/lib/packed.ts';
 import type { AirHistoryFile, OsmFile } from '../../src/engine/files.ts';
-import { OSM_KINDS } from '../../src/engine/types.ts';
+import { groupPlaces } from '../../src/engine/load.ts';
+import { OSM_KINDS, type RoadClass } from '../../src/engine/types.ts';
 import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
-import { packCells, packPoints } from './pack.ts';
+import { atLeast } from './limits.ts';
+import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
+import { packCells, packLines, packPoints } from './pack.ts';
+import { buildRoads, type RawRoadPoint } from './roads.ts';
 import {
   buildRents,
   cleanName,
   cleanYouBikeName,
   mergeStations,
   osmPoints,
+  OSM_SOURCE_KINDS,
   RAIL_SYSTEMS,
   type RawOsmPoint,
   type RawRent,
@@ -76,12 +81,12 @@ const lightRail = readJson<{ stations: NamedPoint[] }>('scripts/data/light-rail.
   (station): RawStation => ({ ...station, type: 'light_rail' }),
 );
 const stations = [...transit.filter((p) => p.type in RAIL_SYSTEMS), ...lightRail];
-write('rail', packPoints(clip(mergeStations(stations), RAIL_SEARCH_RADIUS_M)));
-write('bus', packPoints(clip(named('bus', cleanName))));
-write('youbike', packPoints(clip(named('youbike', cleanYouBikeName))));
+write('rail', packPoints(atLeast('rail', clip(mergeStations(stations), RAIL_SEARCH_RADIUS_M))));
+write('bus', packPoints(atLeast('bus', clip(named('bus', cleanName)))));
+write('youbike', packPoints(atLeast('youbike', clip(named('youbike', cleanYouBikeName)))));
 
 const incinerators = readJson<{ name: string; lat: number; lng: number }[]>(`${RAW}/incinerators.json`);
-write('incinerator', packPoints(clip(incinerators).map((p) => ({ ...p, name: cleanName(p.name) }))));
+write('incinerator', packPoints(atLeast('incinerator', clip(incinerators)).map((p) => ({ ...p, name: cleanName(p.name) }))));
 
 // ---------------------------------------------------------------- 租金與空氣品質長期平均
 
@@ -104,17 +109,24 @@ write('air-history', history);
 
 if (existsSync(RAW_OSM)) {
   const raw = readJson<{ sourceTimestamp: string; points: RawOsmPoint[] }>(RAW_OSM);
-  for (const { kind } of raw.points) {
-    if (!(OSM_KINDS as readonly string[]).includes(kind)) throw new Error(`不認得的 OSM 類型：${kind}`);
-  }
+  const isRoad = (p: { kind: string }) => p.kind === 'elevatedRoad' || p.kind === 'mainRoad';
+  const places = raw.points.filter((p) => !isRoad(p));
+  const { markets } = readJson<{ markets: NightMarket[] }>('scripts/data/night-markets.json');
+  places.push(...supplementNightMarkets(places, markets));
+  const kinds = new Set<string>(Object.values(OSM_SOURCE_KINDS).flat());
+  for (const { kind } of places) if (!kinds.has(kind)) throw new Error(`不認得的 OSM 類型：${kind}`);
+  const roads = buildRoads(raw.points.filter(isRoad) as unknown as RawRoadPoint[], clip);
   const osm: OsmFile = {
     sourceTimestamp: raw.sourceTimestamp,
     points: Object.fromEntries(
-      OSM_KINDS.map((kind) => [
-        kind,
-        packPoints(osmPoints(clip(raw.points), kind)),
-      ]),
+      OSM_KINDS.map((kind) => {
+        const points = osmPoints(clip(places, kind === 'venue' ? QUIET.venue.radiusM : SCAN_RADIUS_M), kind);
+        return [kind, packPoints(atLeast(kind, points, groupPlaces(points).length))];
+      }),
     ) as OsmFile['points'],
+    roads: Object.fromEntries(
+      (Object.keys(roads) as RoadClass[]).map((road) => [road, packLines(atLeast(road, roads[road]))]),
+    ) as OsmFile['roads'],
   };
   write('osm', osm);
 } else {

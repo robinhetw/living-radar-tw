@@ -1,10 +1,11 @@
 /** 下載並解開資料檔。個別檔案失敗只影響用到它的軸；只有行政區檔案不可缺少。 */
 import { DISTRICTS } from '../config/districts.ts';
 import { KIND_NAMES } from '../config/labels.ts';
+import { QUIET } from '../config/scoring.ts';
 import { PENDING_SOURCES } from '../config/sources.ts';
 import { distanceM, type LatLng } from '../lib/geo.ts';
 import { encodeCell, GRID_COLS, GRID_ROWS, type Level } from '../lib/grid.ts';
-import { unpackCells, unpackPoints, type NamedPoint, type PackedPoints } from '../lib/packed.ts';
+import { unpackCells, unpackLines, unpackPoints, type NamedPoint, type PackedPoints } from '../lib/packed.ts';
 import type { RentRecord } from '../lib/rent.ts';
 import {
   PLACE_SEPARATOR,
@@ -20,11 +21,14 @@ import {
   type AirStation,
   type Facility,
   type Kind,
+  type Road,
+  type RoadClass,
   type SourceId,
 } from './types.ts';
 
 export interface Dataset {
   facilities: Facility[];
+  roads: Road[];
   /** 以 Facility.id 查詢測站讀值。 */
   airStations: Map<number, AirStation>;
   grid: Uint16Array;
@@ -38,9 +42,21 @@ export type ReadJson = (file: string) => Promise<unknown>;
 
 const HOUR_MS = 3_600_000;
 
-function unpackLayer(file: { rows: number; cols: number }, cells: string): Uint8Array {
+/** 每個檔案一定有資料。空的代表檔案有誤，當成 0 處設施會讓扣分軸變成滿分。 */
+function notEmpty<T>(items: T[]): T[] {
+  if (items.length === 0) throw new Error('Data file is empty');
+  return items;
+}
+
+const unpackFile = (data: PackedPoints) => notEmpty(unpackPoints(data));
+
+function unpackLayer(file: { rows: number; cols: number }, packed: string, max: number): Uint8Array {
   if (file.rows !== GRID_ROWS || file.cols !== GRID_COLS) throw new Error('Grid size mismatch');
-  return unpackCells(cells, GRID_ROWS * GRID_COLS, GRID_COLS);
+  const cells = unpackCells(packed, GRID_ROWS * GRID_COLS, GRID_COLS);
+  if (cells.some((value) => value > max) || cells.every((value) => value === 0)) {
+    throw new Error('Grid values out of range');
+  }
+  return cells;
 }
 
 export function readAqi(file: AqiFile, now: Date): { point: NamedPoint; id: string; reading: AirStation }[] {
@@ -100,18 +116,23 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
 
   const [district, hazard, rail, bus, youbike, incinerator, osm, air, airHistory, rents] =
     await Promise.all([
-      readJson('district.json').then((data) => unpackLayer(data as DistrictFile, (data as DistrictFile).district)),
-      load('hazard', 'hazard.json', (data: HazardFile) => ({
-        liquefaction: unpackLayer(data, data.liquefaction),
-        flood: unpackLayer(data, data.flood),
-      })),
-      load('rail', 'rail.json', (data: PackedPoints) => unpackPoints(data)),
-      load('bus', 'bus.json', (data: PackedPoints) => unpackPoints(data)),
-      load('youbike', 'youbike.json', (data: PackedPoints) => unpackPoints(data)),
-      load('incinerator', 'incinerator.json', (data: PackedPoints) => unpackPoints(data)),
-      load('osm', 'osm.json', (data: OsmFile) =>
-        OSM_KINDS.map((kind) => [kind, groupPlaces(unpackPoints(data.points[kind]))] as const),
+      readJson('district.json').then((data) =>
+        unpackLayer(data as DistrictFile, (data as DistrictFile).district, DISTRICTS.length),
       ),
+      load('hazard', 'hazard.json', (data: HazardFile) => ({
+        liquefaction: unpackLayer(data, data.liquefaction, 3),
+        flood: unpackLayer(data, data.flood, 3),
+      })),
+      load('rail', 'rail.json', unpackFile),
+      load('bus', 'bus.json', unpackFile),
+      load('youbike', 'youbike.json', unpackFile),
+      load('incinerator', 'incinerator.json', unpackFile),
+      load('osm', 'osm.json', (data: OsmFile) => ({
+        places: OSM_KINDS.map((kind) => [kind, groupPlaces(unpackFile(data.points[kind]))] as const),
+        roads: (Object.keys(QUIET.roads) as RoadClass[]).flatMap((road) =>
+          notEmpty(unpackLines(data.roads[road])).map((line): Road => ({ road, line })),
+        ),
+      })),
       load('air', 'aqi.json', (data: AqiFile) => readAqi(data, now)),
       PENDING_SOURCES.includes('air') ? null : optional<AirHistoryFile>('air-history.json'),
       optional<RentFile>('rent.json'),
@@ -127,7 +148,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
   add('bus', bus);
   add('youbike', youbike);
   add('incinerator', incinerator);
-  for (const [kind, points] of osm ?? []) add(kind, points);
+  for (const [kind, points] of osm?.places ?? []) add(kind, points);
   for (const { id, point, reading } of air ?? []) {
     airStations.set(facilities.length, { ...reading, pm25: airHistory?.[id] ?? null });
     add('airStation', [point]);
@@ -142,6 +163,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
   );
   return {
     facilities,
+    roads: osm?.roads ?? [],
     airStations,
     grid,
     rents: rents?.length === DISTRICTS.length ? rents : null,

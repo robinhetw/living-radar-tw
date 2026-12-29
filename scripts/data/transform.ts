@@ -2,6 +2,7 @@
 import { DISTRICTS } from '../../src/config/districts.ts';
 import { RENT_TYPES } from '../../src/config/rent.ts';
 import { PLACE_SEPARATOR } from '../../src/engine/files.ts';
+import type { OSM_KINDS } from '../../src/engine/types.ts';
 import { distanceM } from '../../src/lib/geo.ts';
 import type { NamedPoint } from '../../src/lib/packed.ts';
 import { normalizeTai, type RentEntry, type RentRecord } from '../../src/lib/rent.ts';
@@ -76,14 +77,26 @@ export interface RawOsmPoint extends NamedPoint {
   place?: number;
 }
 
+type OsmPlaceKind = (typeof OSM_KINDS)[number];
+
+/** 各類別取自原始檔的哪些 kind。娛樂場所與商場的計分方式相同，合成一類。 */
+export const OSM_SOURCE_KINDS: Record<OsmPlaceKind, readonly string[]> = {
+  supermarket: ['supermarket'],
+  convenience: ['convenience'],
+  nightMarket: ['nightMarket'],
+  venue: ['nightlife', 'mall'],
+  temple: ['temple'],
+  gasStation: ['gasStation'],
+  substation: ['substation'],
+  funeral: ['funeral'],
+};
+
 /** 某一類的點位。同一處的取樣點共用一個帶編號的名稱，因此名稱只存一次。 */
-export function osmPoints(points: readonly RawOsmPoint[], kind: string): NamedPoint[] {
+export function osmPoints(points: readonly RawOsmPoint[], kind: OsmPlaceKind): NamedPoint[] {
   const placeNames = new Map<number, string>();
   return points
-    .filter((p) => p.kind === kind)
+    .filter((p) => OSM_SOURCE_KINDS[kind].includes(p.kind))
     .map(({ name, place, lat, lng }) => {
-      // 高架道路一律不存名稱：筆數最多，而且只用來計算距離。
-      if (kind === 'elevatedRoad') return { name: '', lat, lng };
       if (place === undefined) return { name: cleanName(name), lat, lng };
       if (!Number.isInteger(place)) throw new Error(`不正確的 place：${place}`);
       const shared = placeNames.get(place) ?? `${cleanName(name)}${PLACE_SEPARATOR}${placeNames.size}`;

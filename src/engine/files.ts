@@ -1,7 +1,7 @@
 /** public/data/ 內各檔案的格式。產生方式見 scripts/data/build.ts。 */
-import type { PackedPoints } from '../lib/packed.ts';
+import type { PackedLines, PackedPoints } from '../lib/packed.ts';
 import type { RentRecord } from '../lib/rent.ts';
-import type { OSM_KINDS, Pm25History } from './types.ts';
+import type { OSM_KINDS, Pm25History, RoadClass } from './types.ts';
 
 interface GridSize {
   rows: number;
@@ -17,6 +17,7 @@ export const PLACE_SEPARATOR = '\t';
 export interface OsmFile {
   sourceTimestamp: string;
   points: Record<(typeof OSM_KINDS)[number], PackedPoints>;
+  roads: Record<RoadClass, PackedLines>;
 }
 
 export interface AqiFile {

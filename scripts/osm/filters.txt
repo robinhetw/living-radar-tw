@@ -1,5 +1,8 @@
 # osmium tags-filter 的條件：先粗篩，精確規則在 rules.ts。
-# 開頭的 * 表示「包含」。任一條件符合即保留；rules.ts 用到的標籤都必須列在這裡。
+# 任一條件符合即保留；rules.ts 用到的標籤都必須列在這裡。
+#
+# 開頭的 * 表示「包含」，而且一行只能寫一個詞：osmium 先判斷 *，再判斷逗號，
+# 所以 name=*甲,*乙 會被當成一整串文字，永遠不會符合。沒有 * 的值才能用逗號並列。
 
 nwr/shop=supermarket,convenience,wholesale
 nwr/amenity=fuel,place_of_worship,marketplace,food_court
@@ -8,10 +11,29 @@ nwr/landuse=cemetery
 nwr/building=columbarium,crematorium
 nwr/power=substation
 
+# 人潮：夜生活與商場。標成餐廳或唱片行的 KTV 要靠名稱找。
+nwr/amenity=bar,pub,biergarten,nightclub,karaoke_box,stripclub,hookah_lounge
+nwr/amenity=cinema
+nwr/shop=mall,department_store
+nwr/name=*KTV
+nwr/name=*Ktv
+nwr/name=*ktv
+nwr/name=*卡拉
+nwr/name=*夜店
+nwr/name=*舞廳
+nwr/name=*錢櫃
+nwr/name=*好樂迪
+nwr/name=*星聚點
+
 # 許多夜市只畫成商業區或景點，納骨塔常只有 building=yes，要靠名稱找。
 nwr/name,alt_name,official_name,name:zh=*夜市
-nwr/name=*殯儀館,*火化場,*火葬場,*納骨,*靈骨,*生命紀念館
+nwr/name=*殯儀館
+nwr/name=*火化場
+nwr/name=*火葬場
+nwr/name=*納骨
+nwr/name=*靈骨
+nwr/name=*生命紀念館
 
-# 橋梁與高架的判斷需要相鄰路段，所以主要道路全部保留。
+# 高架的判斷需要相鄰路段，平面路段則算主要道路，所以全部保留。
 w/highway=motorway,motorway_link,trunk,trunk_link
 w/highway=primary,primary_link,secondary,secondary_link

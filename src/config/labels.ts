@@ -1,4 +1,4 @@
-import type { Kind } from '../engine/types.ts';
+import type { Kind, RoadClass } from '../engine/types.ts';
 
 export const KIND_NAMES: Record<Kind, string> = {
   rail: '軌道車站',
@@ -6,14 +6,21 @@ export const KIND_NAMES: Record<Kind, string> = {
   youbike: 'YouBike 站',
   supermarket: '超市',
   convenience: '便利商店',
-  elevatedRoad: '高架道路',
+  mainRoad: '主要道路',
   nightMarket: '夜市',
+  venue: '娛樂場所與商場',
   temple: '宮廟',
   incinerator: '焚化廠',
   funeral: '殯葬設施',
   substation: '變電所',
   gasStation: '加油站',
   airStation: '空氣品質測站',
+};
+
+export const ROAD_NAMES: Record<RoadClass, string> = {
+  expressway: '高架或快速道路',
+  primary: '主要幹道',
+  secondary: '次要幹道',
 };
 
 /** 依淹水等級 0–3，接在「模擬深度」之後。 */

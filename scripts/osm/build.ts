@@ -11,7 +11,8 @@ import { createInterface } from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 import { extentArgument } from './extent.ts';
 import { normalize, type Feature } from './normalize.ts';
-import { describe, isUnchanged, type OsmFile } from './output.ts';
+import { countNameOnly, parseFilters } from './osmium-filter.ts';
+import { describe, isUnchanged, verifyNameOnly, type OsmFile } from './output.ts';
 
 async function* readFeatures(path: string): AsyncGenerator<Feature> {
   let lineNumber = 0;
@@ -29,17 +30,25 @@ async function* readFeatures(path: string): AsyncGenerator<Feature> {
 }
 
 async function build(input: string, outDir: string, sourceTimestamp: string): Promise<void> {
+  const nameOnly = countNameOnly(parseFilters(readFileSync(new URL('./filters.txt', import.meta.url), 'utf8')));
+  async function* features() {
+    for await (const feature of readFeatures(input)) {
+      nameOnly.see(feature.id, feature.properties);
+      yield feature;
+    }
+  }
   const file: OsmFile = {
     generatedAt: new Date().toISOString(),
     sourceTimestamp,
-    points: await normalize(readFeatures(input)),
+    points: await normalize(features()),
   };
   const text = `${JSON.stringify(file)}\n`;
   const meta = describe(text);
+  verifyNameOnly(nameOnly.counts);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'osm.json'), text);
   writeFileSync(join(outDir, 'osm-meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
-  console.log(JSON.stringify({ bytes: meta.bytes, counts: meta.counts }));
+  console.log(JSON.stringify({ bytes: meta.bytes, counts: meta.counts, nameOnly: nameOnly.counts }));
 }
 
 function verifyDirectory(dir: string): void {

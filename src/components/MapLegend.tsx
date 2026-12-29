@@ -5,12 +5,17 @@ import { PENDING_SOURCES } from '../config/sources';
 import { KIND_SOURCE, type Kind } from '../engine/types';
 import { isDrawerLayout } from '../lib/layout';
 
-/** 災害軸以網格計算，地圖上沒有對應的點。 */
+/** 災害軸以網格計算，地圖上沒有對應的點。主要道路畫成線，其餘是點。 */
 const ITEMS: Partial<Record<AxisId, readonly [kind: Kind, label: string][]>> = {
   transit: [['rail', '車站'], ['bus', '公車'], ['youbike', 'YouBike']],
   shopping: [['supermarket', '超市'], ['convenience', '便利商店']],
   air: [['airStation', '測站']],
-  quiet: [['elevatedRoad', '高架道路'], ['nightMarket', '夜市'], ['temple', '宮廟']],
+  quiet: [
+    ['mainRoad', '道路（線）'],
+    ['nightMarket', '夜市'],
+    ['venue', '娛樂與商場'],
+    ['temple', '宮廟'],
+  ],
   nuisance: [
     ['incinerator', '焚化廠'],
     ['funeral', '殯葬'],

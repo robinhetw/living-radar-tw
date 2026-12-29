@@ -16,7 +16,7 @@ test('every axis is scored from the nearby facilities', () => {
     transit: 60, // 50 + 30 × 2/10 + 20 × 1/5
     shopping: 17, // 55/4 + 45/15
     air: 85,
-    quiet: 96, // 45 × (300 − 280) / 250
+    quiet: 80, // 100 − 30 × (150 − 90) / 120 − 30 × 1/6
     nuisance: 97, // 15 × (500 − 400) / 450
     disaster: 55, // 100 − 20 − 25
   });
@@ -79,6 +79,24 @@ test('a place with several samples counts once, measured to its nearest sample',
   assert.equal(nearestDistanceM(CENTER, cemetery), group.items[0].distanceM);
 });
 
+test('only the road that costs the most is listed, at its nearest position', () => {
+  const { evaluation, detail } = evaluate(CENTER, [], true);
+  assert.ok(evaluation.status === 'ok' && detail?.quiet.status === 'ok');
+  const { roads } = evaluation.inputs.quiet;
+  assert.deepEqual(
+    [roads!.expressway, roads!.secondary, roads!.primary].map(Math.round),
+    [280, 90, Infinity],
+    'a primary road beyond its reach does not count',
+  );
+  const [road, market, venue] = detail.quiet.groups;
+  assert.equal(road?.total, 1);
+  assert.equal(road.items[0]?.name, '次要幹道');
+  assert.ok(Math.abs(road.penalty! - 15) < 0.01);
+  assert.ok(nearestDistanceM(road.items[0], offsetM(CENTER, 90, 0)) < 0.01);
+  assert.deepEqual([market?.total, market?.penalty], [0, 0]);
+  assert.deepEqual([venue?.total, venue?.penalty], [1, 5], 'venues count within their own radius only');
+});
+
 test('air uses the nearest station and carries its long-term average', () => {
   const { detail } = evaluate(CENTER, [], true);
   assert.ok(detail?.air.status === 'ok');
@@ -96,6 +114,7 @@ test('works when no point file could be loaded', () => {
   const empty = createEvaluator({
     ...createFixture(),
     facilities: [],
+    roads: [],
     airStations: new Map(),
     failedSources: ['rail', 'bus', 'youbike', 'osm', 'incinerator', 'air'],
   });

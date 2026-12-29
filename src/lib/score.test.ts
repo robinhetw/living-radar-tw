@@ -4,6 +4,7 @@ import { AIR, DISASTER, NUISANCE, QUIET, SHOPPING, TRANSIT } from '../config/sco
 import type { Level } from './grid.ts';
 import {
   decay,
+  quietPenalties,
   saturate,
   scoreAir,
   scoreDisaster,
@@ -14,6 +15,12 @@ import {
 } from './score.ts';
 
 const NONE = Infinity;
+const QUIET_CLEAR = {
+  roads: { expressway: NONE, primary: NONE, secondary: NONE },
+  nightMarketM: NONE,
+  venues: 0,
+  templeM: NONE,
+};
 
 test('saturate caps at 1 and decay is linear between its limits', () => {
   assert.equal(saturate(0, 5), 0);
@@ -40,11 +47,10 @@ test('positive axes start at 0 and cap at 100', () => {
 });
 
 test('penalty axes start at 100 and bottom out at 0', () => {
-  assert.equal(scoreQuiet({ elevatedRoadM: NONE, nightMarketM: NONE, temples: 0 }), 100);
-  assert.equal(scoreQuiet({ elevatedRoadM: 0, nightMarketM: 0, temples: 99 }), 0);
+  assert.equal(scoreQuiet(QUIET_CLEAR), 100);
   assert.equal(
-    scoreQuiet({ elevatedRoadM: 0, nightMarketM: NONE, temples: 0 }),
-    100 - QUIET.elevatedRoad.maxPenalty,
+    scoreQuiet({ roads: { expressway: 0, primary: 0, secondary: 0 }, nightMarketM: 0, venues: 99, templeM: 0 }),
+    100 - QUIET.roads.expressway.maxPenalty - QUIET.nightMarket.maxPenalty - QUIET.temple.maxPenalty,
   );
   const clear = { incinerator: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
   assert.equal(scoreNuisance(clear), 100);
@@ -52,12 +58,26 @@ test('penalty axes start at 100 and bottom out at 0', () => {
   assert.equal(scoreNuisance({ ...clear, funeral: 0 }), 100 - NUISANCE.funeral.maxPenalty);
 });
 
+test('quiet counts only the worst road and the larger of the two crowds', () => {
+  const roads = { expressway: 200, primary: 30, secondary: 10 };
+  const near = quietPenalties({ ...QUIET_CLEAR, roads })!;
+  assert.deepEqual([near.road, near.mainRoad], ['primary', QUIET.roads.primary.maxPenalty]);
+
+  const market = quietPenalties({ ...QUIET_CLEAR, nightMarketM: 100, venues: 6 })!;
+  assert.deepEqual([market.nightMarket, market.venue], [35, 0]);
+  const venues = quietPenalties({ ...QUIET_CLEAR, nightMarketM: 400, venues: 3 })!;
+  assert.deepEqual([venues.nightMarket, venues.venue], [0, 15]);
+  assert.equal(scoreQuiet({ ...QUIET_CLEAR, roads, nightMarketM: 400, venues: 3, templeM: 175 }), 40);
+  assert.equal(quietPenalties(QUIET_CLEAR)!.road, null);
+});
+
 test('any missing source makes the whole axis null, never 0', () => {
   assert.equal(scoreTransit({ railM: 0, busStops: null, youbikeStations: 5 }), null);
   assert.equal(scoreTransit({ railM: null, busStops: 5, youbikeStations: 5 }), null);
   assert.equal(scoreShopping({ supermarkets: 3, convenienceStores: null }), null);
   assert.equal(scoreAir(null), null);
-  assert.equal(scoreQuiet({ elevatedRoadM: 0, nightMarketM: 0, temples: null }), null);
+  assert.equal(scoreQuiet({ ...QUIET_CLEAR, roads: null }), null);
+  assert.equal(scoreQuiet({ ...QUIET_CLEAR, venues: null }), null);
   assert.equal(
     scoreNuisance({ incinerator: null, funeral: 0, substation: 0, gasStation: 0 }),
     null,
