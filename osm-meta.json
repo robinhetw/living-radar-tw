@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-12-29T03:56:29.539Z",
+  "sourceTimestamp": "2026-12-28T21:21:02Z",
+  "source": "https://download.geofabrik.de/asia/taiwan.html",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "extent": {
+    "minLat": 24.65922026590011,
+    "maxLat": 25.310779734099892,
+    "minLng": 121.26811292719168,
+    "maxLng": 122.02188707280833
+  },
+  "counts": {
+    "supermarket": {
+      "places": 1075,
+      "points": 1075
+    },
+    "convenience": {
+      "places": 4880,
+      "points": 4880
+    },
+    "nightMarket": {
+      "places": 40,
+      "points": 350
+    },
+    "temple": {
+      "places": 2501,
+      "points": 2501
+    },
+    "gasStation": {
+      "places": 425,
+      "points": 425
+    },
+    "substation": {
+      "places": 171,
+      "points": 171
+    },
+    "funeral": {
+      "places": 637,
+      "points": 10345
+    },
+    "elevatedRoad": {
+      "places": 15737,
+      "points": 15737
+    }
+  },
+  "bytes": 2935738,
+  "sha256": "4b15b1b95230ce50f54ec37f28d3b48ee11839ec4578379f7698a440d3a8636d"
+}
