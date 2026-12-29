@@ -165,6 +165,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       },
       nuisance: {
         incinerator: nearestM('incinerator'),
+        landfill: nearestM('landfill'),
         funeral: nearestM('funeral'),
         substation: nearestM('substation'),
         gasStation: nearestM('gasStation'),

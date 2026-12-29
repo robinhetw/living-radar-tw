@@ -95,7 +95,7 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
     rules: (Object.keys(NUISANCE) as (keyof typeof NUISANCE)[]).map((kind) =>
       penalty(NUISANCE[kind], KIND_NAMES[kind]),
     ),
-    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大型墓地從範圍邊緣計算距離。',
+    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大部分地方附近都沒有這些設施，所以高分很常見。垃圾場是人工核對的名單，已停用並改成公園的不列入，清潔隊隊部也不算。大型墓地與垃圾場從範圍邊緣計算距離。',
   },
   disaster: {
     intro: `從 100 分往下扣，只看所選位置所在的 100 公尺方格。同時有幾種災害時，最重的一項全扣，其餘只扣 ${DISASTER.otherShare * 100}%。`,

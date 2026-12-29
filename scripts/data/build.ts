@@ -16,6 +16,7 @@ import { groupPlaces } from '../../src/engine/load.ts';
 import { OSM_KINDS, type RoadClass } from '../../src/engine/types.ts';
 import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
+import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
@@ -123,6 +124,8 @@ if (existsSync(RAW_OSM)) {
   const places = raw.points.filter((p) => !isRoad(p) && !isMislabelled(p.kind, p.name));
   const { markets } = readJson<{ markets: NightMarket[] }>('scripts/data/night-markets.json');
   places.push(...supplementNightMarkets(places, markets));
+  const { sites } = readJson<{ sites: Landfill[] }>('scripts/data/landfills.json');
+  places.push(...landfillPoints(sites, 1 + places.reduce((max, p) => Math.max(max, p.place ?? 0), 0)));
   const kinds = new Set<string>(Object.values(OSM_SOURCE_KINDS).flat());
   for (const { kind } of places) if (!kinds.has(kind)) throw new Error(`不認得的 OSM 類型：${kind}`);
   const roads = buildRoads(raw.points.filter(isRoad) as unknown as RawRoadPoint[], clip);

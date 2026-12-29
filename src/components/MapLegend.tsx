@@ -18,6 +18,7 @@ const ITEMS: Partial<Record<AxisId, readonly [kind: Kind, label: string][]>> = {
   ],
   nuisance: [
     ['incinerator', '焚化廠'],
+    ['landfill', '垃圾場'],
     ['funeral', '殯葬'],
     ['substation', '變電所'],
     ['gasStation', '加油站'],

@@ -9,6 +9,7 @@ import { unpackCells, unpackLines, unpackPoints } from '../../src/lib/packed.ts'
 import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { readFileSync } from 'node:fs';
+import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
@@ -225,6 +226,17 @@ test('the night market missing from osm.json is added once, as one place', () =>
   const same = (name: string, east: number) => ({ kind: 'nightMarket', name, ...offsetM(added[0]!, east, 0) });
   assert.deepEqual(add([same('新莊廟街觀光夜市', 100)]), [], 'already in osm.json');
   assert.equal(add([same('新莊廟街夜市', 5000)]).length, added.length, 'the same name far away is another place');
+});
+
+test('landfills are sampled along the edge and inside, one numbered place each', () => {
+  const { sites } = JSON.parse(readFileSync('scripts/data/landfills.json', 'utf8')) as { sites: Landfill[] };
+  const points = landfillPoints(sites, 7);
+  assert.deepEqual([...new Set(points.map((p) => p.place))], sites.map((_, i) => 7 + i));
+  for (const [i, { name, outline }] of sites.entries()) {
+    assert.deepEqual(outline[0], outline.at(-1), `${name} is a closed ring`);
+    const own = points.filter((p) => p.place === 7 + i);
+    for (const [lng, lat] of outline) assert.ok(own.some((p) => distanceM(p, { lat, lng }) <= 41));
+  }
 });
 
 test('too few records stop the build', () => {

@@ -17,6 +17,7 @@ export const KINDS = [
   'venue',
   'temple',
   'incinerator',
+  'landfill',
   'funeral',
   'substation',
   'gasStation',
@@ -39,6 +40,7 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   venue: 'osm',
   temple: 'osm',
   incinerator: 'incinerator',
+  landfill: 'osm',
   funeral: 'osm',
   substation: 'osm',
   gasStation: 'osm',
@@ -55,6 +57,7 @@ export const OSM_KINDS = [
   'gasStation',
   'substation',
   'funeral',
+  'landfill',
 ] as const satisfies readonly Kind[];
 
 /** 明細依軸分組；同一軸內依此順序顯示。 */
@@ -62,7 +65,7 @@ export const AXIS_KINDS = {
   transit: ['rail', 'bus', 'youbike'],
   shopping: ['supermarket', 'convenience'],
   quiet: ['mainRoad', 'nightMarket', 'venue', 'temple'],
-  nuisance: ['incinerator', 'funeral', 'substation', 'gasStation'],
+  nuisance: ['incinerator', 'landfill', 'funeral', 'substation', 'gasStation'],
 } as const satisfies Partial<Record<AxisId, readonly Kind[]>>;
 export type FacilityAxis = keyof typeof AXIS_KINDS;
 

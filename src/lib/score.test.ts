@@ -63,6 +63,15 @@ test('being closer to a source of noise never raises the quiet score', () => {
   }
 });
 
+test('being closer to a facility never raises the nuisance score', () => {
+  const far = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
+  for (const kind of Object.keys(NUISANCE) as (keyof typeof NUISANCE)[]) {
+    for (let m = 0; m < 600; m += 10) {
+      assert.ok(scoreNuisance({ ...far, [kind]: m })! <= scoreNuisance({ ...far, [kind]: m + 10 })!);
+    }
+  }
+});
+
 test('positive axes start at 0 and cap at 100', () => {
   assert.equal(scoreTransit({ railM: NONE, busStops: 0, youbikeStations: 0 }), 0);
   assert.equal(scoreTransit({ railM: 0, busStops: 999, youbikeStations: 999 }), 100);
@@ -84,9 +93,9 @@ test('penalty axes start at 100 and bottom out at 0', () => {
     scoreQuiet({ roads: { expressway: 0, primary: 0, secondary: 0 }, nightMarketM: 0, venues: 99, templeM: 0 }),
     100 - QUIET.roads.expressway.maxPenalty - QUIET.nightMarket.maxPenalty - QUIET.temple.maxPenalty,
   );
-  const clear = { incinerator: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
+  const clear = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
   assert.equal(scoreNuisance(clear), 100);
-  assert.equal(scoreNuisance({ incinerator: 0, funeral: 0, substation: 0, gasStation: 0 }), 0);
+  assert.equal(scoreNuisance({ incinerator: 0, landfill: 0, funeral: 0, substation: 0, gasStation: 0 }), 0);
   assert.equal(scoreNuisance({ ...clear, funeral: 0 }), 100 - NUISANCE.funeral.maxPenalty);
 });
 
@@ -111,7 +120,7 @@ test('any missing source makes the whole axis null, never 0', () => {
   assert.equal(scoreQuiet({ ...QUIET_CLEAR, roads: null }), null);
   assert.equal(scoreQuiet({ ...QUIET_CLEAR, venues: null }), null);
   assert.equal(
-    scoreNuisance({ incinerator: null, funeral: 0, substation: 0, gasStation: 0 }),
+    scoreNuisance({ incinerator: null, landfill: 0, funeral: 0, substation: 0, gasStation: 0 }),
     null,
   );
   assert.equal(scoreDisaster(null), null);

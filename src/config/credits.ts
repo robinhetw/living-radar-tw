@@ -78,6 +78,13 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     ...OGDL,
   },
   {
+    use: '垃圾場名單（位置與範圍取自 OpenStreetMap）',
+    agency: '新北市政府環境保護局',
+    dataset: '新北市掩埋場位置',
+    version: '2026-12-29 查閱',
+    ...OGDL,
+  },
+  {
     use: '行政區租金',
     agency: '內政部',
     dataset: '115 年上半年租金統計，表一',
@@ -93,7 +100,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     source: 'air',
   },
   {
-    use: '商店、主要道路、夜市、娛樂場所與商場、宮廟、加油站、變電所、殯葬設施',
+    use: '商店、主要道路、夜市、娛樂場所與商場、宮廟、加油站、變電所、殯葬設施、垃圾場',
     agency: 'OpenStreetMap 貢獻者',
     dataset: 'OpenStreetMap',
     version: '2026-12-28 資料',

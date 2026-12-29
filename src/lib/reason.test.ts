@@ -20,7 +20,7 @@ const base: AxisInputs = {
     venues: 0,
     templeM: FAR,
   },
-  nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
+  nuisance: { incinerator: FAR, landfill: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
   disaster: { flood: 0, liquefaction: 2, slope: 0 },
 };
 

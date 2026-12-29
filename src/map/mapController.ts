@@ -241,7 +241,7 @@ export function createMapController(
           '#15803d',
           ['nightMarket', 'venue', 'temple'],
           '#7c3aed',
-          ['incinerator', 'funeral', 'substation', 'gasStation'],
+          ['incinerator', 'landfill', 'funeral', 'substation', 'gasStation'],
           '#be123c',
           '#475569',
         ],

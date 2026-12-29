@@ -117,7 +117,7 @@ export const AIR = {
  *
  * - 三項上限合計 95，因此最低 5 分。
  * - 道路的影響距離原為 300 / 200 / 150m，生活圈有 56% 的地點在 80 分以上、21% 滿分。
- *   拉長為 400 / 300 / 200m 後降為 47% 與 16%。這些距離是估計值，沒有噪音實測依據。
+ *   拉長為 400 / 300 / 200m 後降為 47% 與 15%。這些距離是估計值，沒有噪音實測依據。
  * - 這是由周邊設施推估的結果，不是實測分貝。
  */
 export const QUIET = {
@@ -136,10 +136,14 @@ export const QUIET = {
 /**
  * 分數 = 100 - Σ 各類 maxPenalty * decay(該類最近一處的距離, fullWithinM, zeroAtM)
  *
- * - 四類上限合計 100。每類只看最近一處，同類多處不重複扣分。
+ * - 每類只看最近一處，同類多處不重複扣分。各類合計超過 100 時為 0 分。
+ * - 分數保留絕對意義：附近沒有這些設施就接近滿分，不為了拉開分布而調低。
+ *   生活圈約九成在 80 分以上，要比較高低請看相對排名。
+ * - 垃圾場為人工核對的清單，見 scripts/data/landfills.json。
  */
 export const NUISANCE = {
   incinerator: { maxPenalty: 40, fullWithinM: 200, zeroAtM: SCAN_RADIUS_M },
+  landfill: { maxPenalty: 30, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
   funeral: { maxPenalty: 30, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
   substation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },
   gasStation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },

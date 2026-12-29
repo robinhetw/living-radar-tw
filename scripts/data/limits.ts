@@ -9,6 +9,7 @@ const MIN_COUNT: Record<Exclude<Kind, 'mainRoad' | 'airStation'> | RoadClass, nu
   bus: 5_000,
   youbike: 2_000,
   incinerator: 4,
+  landfill: 2,
   supermarket: 480,
   convenience: 2_200,
   nightMarket: 19,

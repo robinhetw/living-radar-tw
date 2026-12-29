@@ -11,6 +11,7 @@ export const KIND_NAMES: Record<Kind, string> = {
   venue: '娛樂場所與商場',
   temple: '宮廟',
   incinerator: '焚化廠',
+  landfill: '垃圾場',
   funeral: '殯葬設施',
   substation: '變電所',
   gasStation: '加油站',
