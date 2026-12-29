@@ -2,6 +2,7 @@
  * OSM 標籤 → 本站設施類別。規則依 2026-12 雙北 bbox 內的實際標註情形訂定，各段註明已知弱點。
  * 高架道路要看相鄰路段，見 roads.ts。
  */
+import { isMislabelled } from '../../src/config/places.ts';
 
 export type Tags = Readonly<Record<string, string | undefined>>;
 
@@ -38,17 +39,16 @@ const isGone = (tags: Tags) =>
 // ---- 採買
 //
 // - shop=convenience 約 8% 是「蝦皮店到店」取貨點，不賣日用品，必須排除。
-// - 部分美廉社、家樂福超市被標成 convenience，依品牌改列超市；寶雅、小北百貨是生活百貨，不算超市。
+// - 部分美廉社、家樂福超市被標成 convenience，依品牌改列超市；特力屋、寶雅等非食品賣場不算超市，清單見 src/config/places.ts。
 // - shop=wholesale 只收量販店，其餘多為批發商行。
 // - 弱點：雜貨店也算便利商店；里仁等小型有機商店也算超市。
 const PARCEL_OR_SPECIALTY = /蝦皮|店到店|智取|義美|台鹽|臺鹽/;
 const SUPERMARKET_CHAIN = /全聯|美廉社|家樂福|愛買|大全聯/;
 const HYPERMARKET = /好市多|costco|家樂福|大潤發|愛買|大全聯|全聯/i;
-const GENERAL_STORE = /寶雅|小北百貨/;
 
 function shopKind(tags: Tags): PlaceKind | null {
   const label = `${tags.brand ?? ''} ${tags.name ?? ''}`;
-  if (tags.shop === 'supermarket') return GENERAL_STORE.test(label) ? null : 'supermarket';
+  if (tags.shop === 'supermarket') return isMislabelled('supermarket', label) ? null : 'supermarket';
   if (tags.shop === 'wholesale') return HYPERMARKET.test(label) ? 'supermarket' : null;
   if (tags.shop !== 'convenience' || PARCEL_OR_SPECIALTY.test(label)) return null;
   return SUPERMARKET_CHAIN.test(label) ? 'supermarket' : 'convenience';
@@ -166,7 +166,7 @@ const NIGHTLIFE_NAME = /KTV|Ktv|ktv|卡拉\s?(OK|Ok|ok)|夜店|舞廳|錢櫃|好
 function crowdKind(tags: Tags): PlaceKind | null {
   const [amenity, name] = [tags.amenity ?? '', tags.name ?? ''];
   // 里民活動中心的歌唱設備也標成 karaoke_box。
-  if (NIGHTLIFE.test(amenity)) return name.includes('活動中心') ? null : 'nightlife';
+  if (NIGHTLIFE.test(amenity)) return name.includes('活動中心') || isMislabelled('nightlife', name) ? null : 'nightlife';
   if ((MISTAGGED_NIGHTLIFE.test(amenity) || tags.shop === 'music') && NIGHTLIFE_NAME.test(name)) return 'nightlife';
   return isMall(tags) ? 'mall' : null;
 }

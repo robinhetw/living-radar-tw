@@ -6,6 +6,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { isMislabelled } from '../../src/config/places.ts';
 import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
 import type { LatLng } from '../../src/lib/geo.ts';
 import { GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
@@ -119,7 +120,7 @@ write('air-history', history);
 if (existsSync(RAW_OSM)) {
   const raw = readJson<{ sourceTimestamp: string; points: RawOsmPoint[] }>(RAW_OSM);
   const isRoad = (p: { kind: string }) => p.kind === 'elevatedRoad' || p.kind === 'mainRoad';
-  const places = raw.points.filter((p) => !isRoad(p));
+  const places = raw.points.filter((p) => !isRoad(p) && !isMislabelled(p.kind, p.name));
   const { markets } = readJson<{ markets: NightMarket[] }>('scripts/data/night-markets.json');
   places.push(...supplementNightMarkets(places, markets));
   const kinds = new Set<string>(Object.values(OSM_SOURCE_KINDS).flat());

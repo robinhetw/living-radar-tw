@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DISTRICTS } from '../../src/config/districts.ts';
+import { isMislabelled } from '../../src/config/places.ts';
 import { groupPlaces } from '../../src/engine/load.ts';
 import { distanceM, nearestOnLine, offsetM, type LatLng } from '../../src/lib/geo.ts';
 import { cellCenter, GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
@@ -131,6 +132,17 @@ test('samples of one place become one facility; places and single points stay ap
   const large = places.find((p) => p.samples?.length === 3)!;
   assert.ok(distanceM(large, at) < 4, 'the marker sits on the middle sample');
   assert.equal(groupPlaces(unpackPoints(packPoints(osmPoints(raw, 'nightMarket')))).length, 1);
+});
+
+test('shops and stalls whose name contradicts the OSM tag are recognised', () => {
+  const wrong = (kind: string, names: string[]) => names.filter((name) => isMislabelled(kind, name));
+  const nonFood = ['特力屋', 'IKEA 新莊店', '九宏五金行', '小人物五金', '全國電子', '屈臣氏 南雅店', '萬家福 內湖店'];
+  assert.deepEqual(wrong('supermarket', nonFood), nonFood);
+  assert.deepEqual(wrong('supermarket', ['全聯福利中心', '大龍食品五金大賣場', '家樂福超市', '里仁', "Mia C'bon", '']), []);
+  const stalls = ['最佳拍檔滷味', '阿姨水果攤', '現烤蛋糕', '吉祥洋酒'];
+  assert.deepEqual(wrong('nightlife', stalls), stalls);
+  assert.deepEqual(wrong('nightlife', ['參號五金行', '七大狼BAR', '精釀吧', '']), []);
+  assert.equal(isMislabelled('convenience', '水果'), false);
 });
 
 test('nightlife and malls become one kind', () => {
