@@ -23,20 +23,38 @@
    "shopping": {
     "count": 6883,
     "bands": [
-     7.5,
-     9,
-     13.5,
      10.5,
-     11.2,
-     9.4,
-     5.7,
-     8.6,
+     13.1,
+     13.9,
+     10.9,
+     9.8,
+     9,
      8.7,
-     15.9
+     9.9,
+     5.8,
+     8.3
     ],
-    "median": 47,
-    "atLeast80": 24.5,
-    "perfect": 11.7
+    "median": 42,
+    "atLeast80": 14.1,
+    "perfect": 3.5
+   },
+   "air": {
+    "count": 6883,
+    "bands": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4.5,
+     95.5,
+     0,
+     0
+    ],
+    "median": 74,
+    "atLeast80": 0,
+    "perfect": 0
    },
    "quiet": {
     "count": 6883,
@@ -64,15 +82,15 @@
      0,
      0,
      0,
-     0.2,
-     2,
-     6,
-     15.1,
-     76.6
+     0.3,
+     2.3,
+     6.3,
+     15.4,
+     75.6
     ],
     "median": 97,
-    "atLeast80": 91.8,
-    "perfect": 42.5
+    "atLeast80": 91,
+    "perfect": 39.9
    },
    "disaster": {
     "count": 6883,
@@ -115,20 +133,38 @@
    "shopping": {
     "count": 2600,
     "bands": [
-     4.2,
-     6.7,
-     12,
-     10.3,
-     10.6,
-     10.1,
-     5.3,
-     10.2,
+     6.3,
      10.8,
-     19.9
+     13,
+     10.2,
+     9.4,
+     8.5,
+     9.9,
+     12,
+     8.5,
+     11.4
     ],
-    "median": 58,
-    "atLeast80": 30.7,
-    "perfect": 14.9
+    "median": 50,
+    "atLeast80": 19.8,
+    "perfect": 4.6
+   },
+   "air": {
+    "count": 2600,
+    "bands": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3.3,
+     96.7,
+     0,
+     0
+    ],
+    "median": 74,
+    "atLeast80": 0,
+    "perfect": 0
    },
    "quiet": {
     "count": 2600,
@@ -157,14 +193,14 @@
      0,
      0,
      0.3,
-     1.4,
+     1.7,
      4.7,
-     14.4,
-     79.2
+     14.7,
+     78.6
     ],
     "median": 97,
-    "atLeast80": 93.6,
-    "perfect": 41.2
+    "atLeast80": 93.3,
+    "perfect": 39.2
    },
    "disaster": {
     "count": 2600,
@@ -207,20 +243,38 @@
    "shopping": {
     "count": 4283,
     "bands": [
-     9.5,
-     10.5,
+     13,
      14.5,
-     10.6,
-     11.6,
-     8.9,
-     6,
-     7.7,
-     7.4,
-     13.4
+     14.4,
+     11.3,
+     10.1,
+     9.3,
+     8,
+     8.7,
+     4.2,
+     6.4
     ],
-    "median": 43,
-    "atLeast80": 20.8,
-    "perfect": 9.7
+    "median": 36,
+    "atLeast80": 10.6,
+    "perfect": 2.9
+   },
+   "air": {
+    "count": 4283,
+    "bands": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5.2,
+     94.8,
+     0,
+     0
+    ],
+    "median": 74,
+    "atLeast80": 0,
+    "perfect": 0
    },
    "quiet": {
     "count": 4283,
@@ -248,15 +302,15 @@
      0,
      0,
      0,
-     0.2,
-     2.3,
-     6.8,
-     15.6,
-     75.1
+     0.4,
+     2.7,
+     7.3,
+     15.8,
+     73.9
     ],
-    "median": 98,
-    "atLeast80": 90.7,
-    "perfect": 43.2
+    "median": 97,
+    "atLeast80": 89.6,
+    "perfect": 40.3
    },
    "disaster": {
     "count": 4283,
@@ -299,20 +353,38 @@
    "shopping": {
     "count": 24971,
     "bands": [
-     71.1,
-     3.9,
-     5.1,
-     3.4,
-     3.1,
-     2.6,
+     71.6,
+     6.4,
+     4.5,
+     3.2,
+     2.8,
+     2.5,
+     2.4,
+     2.7,
      1.6,
-     2.4,
-     2.4,
-     4.4
+     2.3
     ],
     "median": 0,
-    "atLeast80": 6.8,
-    "perfect": 3.2
+    "atLeast80": 3.9,
+    "perfect": 1
+   },
+   "air": {
+    "count": 24971,
+    "bands": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1.4,
+     98.6,
+     0,
+     0
+    ],
+    "median": 74,
+    "atLeast80": 0,
+    "perfect": 0
    },
    "quiet": {
     "count": 24971,
@@ -340,15 +412,15 @@
      0,
      0,
      0.1,
-     0.3,
-     1.4,
-     9.3,
-     10.5,
-     78.4
+     0.4,
+     2,
+     9.2,
+     10.7,
+     77.6
     ],
     "median": 100,
-    "atLeast80": 88.9,
-    "perfect": 60.3
+    "atLeast80": 88.3,
+    "perfect": 55.1
    },
    "disaster": {
     "count": 24971,
@@ -373,40 +445,40 @@
  "points": {
   "士林站": {
    "transit": 87,
-   "shopping": 73,
-   "air": null,
+   "shopping": 64,
+   "air": 75,
    "quiet": 70,
    "nuisance": 83,
    "disaster": 75
   },
   "劍潭站": {
    "transit": 86,
-   "shopping": 47,
-   "air": null,
+   "shopping": 51,
+   "air": 73,
    "quiet": 29,
    "nuisance": 93,
    "disaster": 95
   },
   "台北車站": {
    "transit": 88,
-   "shopping": 59,
-   "air": null,
+   "shopping": 47,
+   "air": 73,
    "quiet": 32,
    "nuisance": 95,
    "disaster": 75
   },
   "西門站": {
    "transit": 97,
-   "shopping": 100,
-   "air": null,
+   "shopping": 80,
+   "air": 74,
    "quiet": 26,
    "nuisance": 94,
    "disaster": 75
   },
   "板橋站": {
    "transit": 88,
-   "shopping": 59,
-   "air": null,
+   "shopping": 45,
+   "air": 68,
    "quiet": 70,
    "nuisance": 89,
    "disaster": 60
