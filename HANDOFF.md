@@ -1,6 +1,6 @@
 # 交接說明
 
-更新日期：2026-12-29。分支：`feat-scoring-v2`（從 `feat-share-name` 開出，已推送到 GitHub，**還沒合併到 `main`**）。
+更新日期：2026-12-29。分支：`main`（`feat-share-name` 與 `feat-scoring-v2` 已合併，`9412a0d`）。
 
 ## 目前做到哪
 
@@ -9,9 +9,9 @@
 | Stage 0–2 規格、骨架、互動原型 | 完成，已在 `main` |
 | Stage 3 真實資料與五點校正 | 完成並通過驗收，已合併到 `main`（`a94127b`） |
 | 地址搜尋、地點名稱、常用地點（P0） | 完成並通過驗收，已合併到 `main`（`72e711c`） |
-| 分享連結帶地名（P1） | 完成；在 `feat-share-name`，**還沒合併**，等資安檢查與獨立驗證 |
-| 計分校正 v2 | 完成，等確認能不能合併 |
-| 空氣品質接入 | 分數完成；目前 AQI 等推送、設定金鑰與部署後才會出現 |
+| 分享連結帶地名（P1） | 完成，已合併到 `main`（`9412a0d`）；合併前讀過程式做資安檢查，沒有另外做獨立驗證 |
+| 計分校正 v2 | 完成，已合併到 `main`（`9412a0d`） |
+| 空氣品質接入 | 分數完成；目前 AQI 等設定金鑰與部署後才會出現 |
 | 首次載入測速（P1） | 量測完成，程式沒有改；數字見下方，要改哪些還沒決定 |
 | Stage 4 空氣品質、部署、README | 還沒開始 |
 
@@ -77,15 +77,15 @@
 
 ## 還沒做完的步驟
 
-1. 計分校正 v2：決定是否合併到 `main`。
-2. 目前 AQI：合併到 `main`、設定 GitHub Secret `MOENV_API_KEY`，再由部署流程把 `aqi-data` 分支的 `aqi.json` 放到網站的 `data/`。`update-aqi.yml` 還沒實際執行過。
-3. 分享連結帶地名：資安檢查與獨立驗證，再決定是否合併到 `main`。
+1. 從 `main` 執行一次 `build-osm.yml`，更新 `osm-data` 分支。
+2. 目前 AQI：設定 GitHub Secret `MOENV_API_KEY`，再由部署流程把 `aqi-data` 分支的 `aqi.json` 放到網站的 `data/`。`update-aqi.yml` 還沒實際執行過。
+3. 分享連結帶地名：獨立驗證（還沒做）。
 4. 從首次載入的測速結果與建議中，決定要做哪些。
 5. Stage 4：部署到 GitHub Pages、README。
 
 ## 下一步
 
-先決定 `feat-scoring-v2` 能不能合併到 `main`（會一併帶上 `feat-share-name`）。合併後要從 `main` 再執行一次 `build-osm.yml`，更新 `osm-data` 分支。分享連結的做法見 `docs/dev-log/05-share-name.md`；地址搜尋與常用地點見 `docs/dev-log/04-address-search.md`。
+先從 `main` 執行一次 `build-osm.yml`，更新 `osm-data` 分支，再規劃部署流程。分享連結的做法見 `docs/dev-log/05-share-name.md`；地址搜尋與常用地點見 `docs/dev-log/04-address-search.md`。
 
 相關程式：
 
