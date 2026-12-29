@@ -13,9 +13,11 @@ export const PLACE_KINDS = [
   'gasStation',
   'substation',
   'funeral',
+  'nightlife',
+  'mall',
 ] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
-export type OsmKind = PlaceKind | 'elevatedRoad';
+export type OsmKind = PlaceKind | 'elevatedRoad' | 'mainRoad';
 
 export const MAX_NAME_LENGTH = 40;
 
@@ -29,7 +31,7 @@ export function cleanName(name: string | undefined): string {
   return [...text].slice(0, MAX_NAME_LENGTH).join('').trim();
 }
 
-const GONE_NAME = /遺址|遺跡|舊址|預定地|歇業|停業|已拆|已搬/;
+const GONE_NAME = /遺址|遺跡|舊址|預定地|歇業|停業|已拆|已搬|[（(]廢[)）]/;
 const isGone = (tags: Tags) =>
   tags.disused === 'yes' || tags.abandoned === 'yes' || tags.ruins === 'yes' || GONE_NAME.test(tags.name ?? '');
 
@@ -146,6 +148,46 @@ function isFuneral(tags: Tags): boolean {
   );
 }
 
+// ---- 人潮：夜生活與商場
+//
+// - 夜生活（nightlife）偏向台北市：與財政部稅籍登記相比，2026-12 台北市約 63%、新北市約 33%，總數只有數百處。
+//   只適合用來扣分；沒有資料不代表沒有。
+// - 商場（mall）數量少、目標明顯，雙北都畫得相當完整。
+// - 刻意不收餐飲店（restaurant、cafe、手搖飲等）。同樣與稅籍登記相比，台北市約 61%、新北市約 31%，
+//   人口密集的行政區從鶯歌、土城約 15% 到文山 98%；便利商店 300m 內的餐飲中位數是 58 間對 12 間，
+//   但兩市實際登記家數幾乎相同。拿來計分會讓新北憑空變安靜，除非先校正各區完整度，否則不要加回來。
+// - 也不採用行人徒步區與商圈範圍：highway=pedestrian 有四分之三附近沒有任何店家，多為廣場與校園步道；
+//   商圈只有少數幾處畫了範圍。
+const NIGHTLIFE = /^(bar|pub|biergarten|nightclub|karaoke_box|stripclub|hookah_lounge)$/;
+/** 有些 KTV 標成餐廳或唱片行，靠名稱找回來；filters.txt 也依這些字詞篩選，兩邊要一起改。 */
+const MISTAGGED_NIGHTLIFE = /^(restaurant|fast_food|cafe|food_court)$/;
+const NIGHTLIFE_NAME = /KTV|Ktv|ktv|卡拉\s?(OK|Ok|ok)|夜店|舞廳|錢櫃|好樂迪|星聚點/;
+
+function crowdKind(tags: Tags): PlaceKind | null {
+  const [amenity, name] = [tags.amenity ?? '', tags.name ?? ''];
+  // 里民活動中心的歌唱設備也標成 karaoke_box。
+  if (NIGHTLIFE.test(amenity)) return name.includes('活動中心') ? null : 'nightlife';
+  if ((MISTAGGED_NIGHTLIFE.test(amenity) || tags.shop === 'music') && NIGHTLIFE_NAME.test(name)) return 'nightlife';
+  return isMall(tags) ? 'mall' : null;
+}
+
+// 商場：百貨公司、購物中心與電影院。
+// - shop=mall、department_store 常被用在文具店、生活用品店；normalize.ts 只收占地 2,000 平方公尺以上，
+//   或名稱是下列業者的。
+// - 不含地下街（人潮不在路面）、量販與生活用品店，以及 U2 這類包廂電影館。
+const NOT_MALL = /地下街|地下商店街|寶雅|小北百貨|萬家福|特力|B&Q|大創|生活工場|無印良品|思夢樂|家樂福|全聯|美廉社|合作社|市場/i;
+const MALL_OPERATOR =
+  /新光三越|SOGO|遠東百貨|大遠百|遠百|微風(?!台大|中央研究院|三總)|環球購物中心|統一時代|京站|宏匯|徐匯|比漾|CITYLINK|atr[eé]|DREAM PLAZA|誠品(生活|武昌|R79)|明曜|禮客|美麗新|LaLaport|OUTLET|遠企|ATT|秀泰|高島屋|萬年商業大樓/i;
+export const MIN_MALL_M2 = 2_000;
+
+function isMall(tags: Tags): boolean {
+  if (tags.amenity === 'cinema') return !/^U2|MTV/i.test(tags.name ?? '');
+  return (tags.shop === 'mall' || tags.shop === 'department_store') && !NOT_MALL.test(tags.name ?? '');
+}
+
+/** 名稱或類型已足以確認是商場，不必看占地面積。 */
+export const isKnownMall = (tags: Tags) => tags.amenity === 'cinema' || MALL_OPERATOR.test(tags.name ?? '');
+
 // ---- 對外
 
 /** 顯示名稱；沒有可用名稱時為空字串，由介面改顯示類別名稱。 */
@@ -165,6 +207,7 @@ export function classify(tags: Tags): { kind: PlaceKind; name: string } | null {
     (tags.amenity === 'fuel' ? 'gasStation' : null) ??
     (tags.power === 'substation' && isSubstation(tags) ? 'substation' : null) ??
     (tags.amenity === 'place_of_worship' && isTemple(tags) ? 'temple' : null) ??
-    (tags.amenity !== 'place_of_worship' && isFuneral(tags) ? 'funeral' : null);
+    (tags.amenity !== 'place_of_worship' && isFuneral(tags) ? 'funeral' : null) ??
+    crowdKind(tags);
   return kind && { kind, name: placeName(tags, kind) };
 }

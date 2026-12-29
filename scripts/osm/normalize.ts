@@ -1,8 +1,8 @@
 import { distanceM, type LatLng } from '../../src/lib/geo.ts';
 import { inExtent } from './extent.ts';
 import { areaM2, contains, gridInside, representativePoint, sampleLine, toLatLng, type Coord, type Polygon, type Ring } from './geometry.ts';
-import { isElevated, isMajorRoad, sampleElevatedRoads, type Road } from './roads.ts';
-import { classify, isGraveyard, type OsmKind, type PlaceKind, type Tags } from './rules.ts';
+import { roadClass, sampleRoads, type Road, type RoadClass } from './roads.ts';
+import { classify, isGraveyard, isKnownMall, MIN_MALL_M2, type OsmKind, type PlaceKind, type Tags } from './rules.ts';
 
 /** osmium export -f geojsonseq -u type_id 的一行。 */
 export interface Feature {
@@ -21,6 +21,17 @@ export interface OsmPoint extends LatLng {
   name: string;
   /** 同一處設施的多個取樣點共用同一個編號；只有一點的設施沒有這個欄位。編號只在同一份檔案內有效。 */
   place?: number;
+  /** 道路等級；只有 mainRoad 有，而且一定有。 */
+  road?: RoadClass;
+  /**
+   * 路段編號；elevatedRoad 與 mainRoad 一定有，其他類別沒有。
+   *
+   * 同一編號的點在 points 裡必定連續，並依道路行進順序排列，間距不超過 50m，至少兩點，含路段兩端；
+   * 依序連線即可還原路段，編號改變就是路段結束。一個 OSM 路徑是一段，相接的兩段端點座標相同。
+   * 路段離開資料範圍再回來時會拆成兩個編號，所以不會連出不存在的線。
+   * 編號從 1 開始依出現順序遞增，兩類道路共用一套編號，只在同一份檔案內有效。
+   */
+  line?: number;
 }
 
 interface Place {
@@ -45,9 +56,13 @@ const SAME_PLACE_M: Record<PlaceKind, number> = {
   gasStation: 60,
   substation: 80,
   funeral: 150,
+  // 一棟樓常有多家，半徑只取到能併入同一家的點與建物。
+  nightlife: 15,
+  mall: 60,
 };
 /** 商場裡可能有多家商店，所以只有非商店類能把範圍內的同類設施都併入。 */
-const isShop = (kind: PlaceKind) => kind === 'supermarket' || kind === 'convenience';
+const SHOP_KINDS: ReadonlySet<PlaceKind> = new Set(['supermarket', 'convenience', 'nightlife']);
+const isShop = (kind: PlaceKind) => SHOP_KINDS.has(kind);
 
 /**
  * 公墓與夜市常大到數百公尺，只看代表點會讓緊鄰邊緣的住家不被扣分，因此改沿外框與內部取點。
@@ -89,6 +104,7 @@ function toPlace(feature: Feature): Place | null {
     const tooSmall = place.polygons.length > 0 ? place.areaM2 < MIN_GRAVEYARD_M2 : found.name === '';
     if (tooSmall) return null;
   }
+  if (found.kind === 'mall' && place.areaM2 < MIN_MALL_M2 && !isKnownMall(feature.properties)) return null;
   return place;
 }
 
@@ -145,35 +161,56 @@ export async function normalize(features: Iterable<Feature> | AsyncIterable<Feat
   const places = new Map<string, Place>();
   for await (const feature of features) {
     const { geometry, properties: tags } = feature;
-    if (isMajorRoad(tags)) {
-      if (geometry.type === 'LineString' && isElevated(tags)) roads.push({ tags, line: geometry.coordinates });
-      continue;
-    }
+    // 街道也可能同時是夜市，所以道路仍要往下分類。
+    if (roadClass(tags) !== null && geometry.type === 'LineString') roads.push({ tags, line: geometry.coordinates });
     const place = toPlace(feature);
     const id = sourceId(feature.id);
     if (place && (place.polygons.length > 0 || !places.has(id))) places.set(id, place);
   }
 
-  const samples: { kind: OsmKind; name: string; at: Coord; source: object }[] = [
-    ...dedupe([...places.values()]).flatMap((place) =>
-      samplePlace(place).map((at) => ({ kind: place.kind, name: place.name, at, source: place })),
-    ),
-    ...sampleElevatedRoads(roads).map((sample) => ({ kind: 'elevatedRoad' as const, ...sample, source: sample })),
-  ];
-  const inside = samples
-    .map(({ at, ...rest }) => ({ ...rest, lat: Number(at[1].toFixed(5)), lng: Number(at[0].toFixed(5)) }))
+  const samples = dedupe([...places.values()])
+    .flatMap((place) => samplePlace(place).map((at) => ({ kind: place.kind, name: place.name, ...rounded(at), source: place })))
     .filter(inExtent)
     // 固定順序，資料沒變時輸出就不變。
     .sort((a, b) => compare(a.kind, b.kind) || a.lat - b.lat || a.lng - b.lng || compare(a.name, b.name));
-
   const sizes = new Map<object, number>();
-  for (const { source } of inside) sizes.set(source, (sizes.get(source) ?? 0) + 1);
+  for (const { source } of samples) sizes.set(source, (sizes.get(source) ?? 0) + 1);
   const numbers = new Map<object, number>();
-  return inside.map(({ kind, name, lat, lng, source }) => {
-    if (sizes.get(source) === 1) return { kind, name, lat, lng };
+  const placePoints = samples.map(({ source, ...point }): OsmPoint => {
+    if (sizes.get(source) === 1) return point;
     if (!numbers.has(source)) numbers.set(source, numbers.size + 1);
-    return { kind, name, lat, lng, place: numbers.get(source)! };
+    return { ...point, place: numbers.get(source)! };
   });
+
+  const lines = sampleRoads(roads)
+    .flatMap(({ samples: line, ...road }) => insideRuns(line).map((run) => ({ ...road, run, key: JSON.stringify(run) })))
+    .sort(
+      (a, b) =>
+        compare(a.kind, b.kind) ||
+        a.run[0]!.lat - b.run[0]!.lat ||
+        a.run[0]!.lng - b.run[0]!.lng ||
+        compare(a.name, b.name) ||
+        compare(a.road ?? '', b.road ?? '') ||
+        compare(a.key, b.key),
+    );
+  const linePoints = lines.flatMap(({ kind, name, road, run }, i) =>
+    run.map((at): OsmPoint => ({ kind, name, ...at, ...(road && { road }), line: i + 1 })),
+  );
+  return [...placePoints, ...linePoints];
+}
+
+const rounded = (at: Coord): LatLng => ({ lat: Number(at[1].toFixed(5)), lng: Number(at[0].toFixed(5)) });
+
+/** 把一條線切成資料範圍內的連續段；去掉四捨五入後重複的相鄰點，並捨棄只剩一點的段（長度不到約 1m，或只碰到範圍邊緣）。 */
+function insideRuns(line: readonly Coord[]): LatLng[][] {
+  const runs: LatLng[][] = [[]];
+  for (const at of line.map(rounded)) {
+    const run = runs.at(-1)!;
+    const last = run.at(-1);
+    if (!inExtent(at)) runs.push([]);
+    else if (last?.lat !== at.lat || last.lng !== at.lng) run.push(at);
+  }
+  return runs.filter((run) => run.length > 1);
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

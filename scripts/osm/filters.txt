@@ -8,10 +8,16 @@ nwr/landuse=cemetery
 nwr/building=columbarium,crematorium
 nwr/power=substation
 
+# 人潮：夜生活與商場。標成餐廳或唱片行的 KTV 要靠名稱找。
+nwr/amenity=bar,pub,biergarten,nightclub,karaoke_box,stripclub,hookah_lounge
+nwr/amenity=cinema
+nwr/shop=mall,department_store
+nwr/name=*KTV,*Ktv,*ktv,*卡拉,*夜店,*舞廳,*錢櫃,*好樂迪,*星聚點
+
 # 許多夜市只畫成商業區或景點，納骨塔常只有 building=yes，要靠名稱找。
 nwr/name,alt_name,official_name,name:zh=*夜市
 nwr/name=*殯儀館,*火化場,*火葬場,*納骨,*靈骨,*生命紀念館
 
-# 橋梁與高架的判斷需要相鄰路段，所以主要道路全部保留。
+# 高架的判斷需要相鄰路段，平面路段則算主要道路，所以全部保留。
 w/highway=motorway,motorway_link,trunk,trunk_link
 w/highway=primary,primary_link,secondary,secondary_link

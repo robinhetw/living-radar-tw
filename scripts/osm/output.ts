@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { distanceM } from '../../src/lib/geo.ts';
 import { EXTENT, inExtent } from './extent.ts';
 import type { OsmPoint } from './normalize.ts';
+import { ROAD_CLASSES, SAMPLE_SPACING_M } from './roads.ts';
 import { cleanName, PLACE_KINDS, type OsmKind } from './rules.ts';
 
 export interface OsmFile {
@@ -11,12 +13,12 @@ export interface OsmFile {
   points: OsmPoint[];
 }
 
-export const MAX_OSM_BYTES = 5_000_000;
+export const MAX_OSM_BYTES = 17_000_000;
 const MAX_SOURCE_AGE_DAYS = 14;
 const DAY_MS = 86_400_000;
 
 export interface Count {
-  /** 設施處數；高架道路沒有「處」的概念，等於取樣點數。 */
+  /** 設施處數；道路則是路段數。 */
   places: number;
   points: number;
 }
@@ -33,14 +35,23 @@ export const PLACE_RANGE: Record<OsmKind, readonly [min: number, max: number]> =
   gasStation: [250, 850],
   substation: [100, 350],
   funeral: [380, 1_300],
-  elevatedRoad: [9_400, 32_000],
+  elevatedRoad: [1_100, 3_700],
+  nightlife: [230, 760],
+  mall: [72, 240],
+  mainRoad: [6_000, 20_000],
 };
-/** 沿範圍取樣的類別另外檢查點數；其餘類別的點數必須等於處數。 */
+/** 沿範圍或道路取樣的類別另外檢查點數；其餘類別的點數必須等於處數。 */
 export const POINT_RANGE: Partial<Record<OsmKind, readonly [min: number, max: number]>> = {
   nightMarket: [200, 700],
   funeral: [6_000, 21_000],
+  elevatedRoad: [10_500, 35_000],
+  mainRoad: [38_000, 127_000],
 };
-const KINDS: readonly OsmKind[] = [...PLACE_KINDS, 'elevatedRoad'];
+const KINDS: readonly OsmKind[] = [...PLACE_KINDS, 'elevatedRoad', 'mainRoad'];
+
+const isRoad = (kind: OsmKind) => kind === 'elevatedRoad' || kind === 'mainRoad';
+/** 座標四捨五入到小數 5 位，兩點合計最多差約 1.5m。 */
+const MAX_LINE_STEP_M = SAMPLE_SPACING_M + 2;
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
@@ -61,11 +72,14 @@ export function verify(text: string, now = Date.now()): { file: OsmFile; counts:
 
   const counts = Object.fromEntries(KINDS.map((kind) => [kind, { places: 0, points: 0 }])) as Record<OsmKind, Count>;
   const shared = new Map<number, { kind: OsmKind; name: string; points: number }>();
+  let lines = 0;
   file.points.forEach((point, i) => {
-    const { kind, name, lat, lng, place } = point;
+    const { kind, name, lat, lng, place, road, line } = point;
+    const extra = kind === 'mainRoad' ? ',road,line' : kind === 'elevatedRoad' ? ',line' : place === undefined ? '' : ',place';
     const ok =
-      Object.keys(point).join() === (place === undefined ? 'kind,name,lat,lng' : 'kind,name,lat,lng,place') &&
+      Object.keys(point).join() === `kind,name,lat,lng${extra}` &&
       KINDS.includes(kind) &&
+      (kind !== 'mainRoad' || ROAD_CLASSES.includes(road!)) &&
       typeof name === 'string' &&
       cleanName(name) === name &&
       Number.isFinite(lat) &&
@@ -73,6 +87,24 @@ export function verify(text: string, now = Date.now()): { file: OsmFile; counts:
       inExtent({ lat, lng });
     if (!ok) throw new Error(`points[${i}] 的內容不符`);
     counts[kind].points++;
+    if (isRoad(kind)) {
+      const [previous, next] = [file.points[i - 1], file.points[i + 1]];
+      const starts = previous?.line !== line;
+      // 編號連續遞增，所以同一編號的點不可能分散在兩處。
+      const valid = starts
+        ? line === lines + 1 && next?.line === line
+        : previous!.kind === kind &&
+          previous!.name === name &&
+          previous!.road === road &&
+          (previous!.lat !== lat || previous!.lng !== lng) &&
+          distanceM(previous!, point) <= MAX_LINE_STEP_M;
+      if (!valid) throw new Error(`points[${i}] 的 line 不符`);
+      if (starts) {
+        lines++;
+        counts[kind].places++;
+      }
+      return;
+    }
     const known = place === undefined ? undefined : shared.get(place);
     if (known) known.points++;
     else counts[kind].places++;
