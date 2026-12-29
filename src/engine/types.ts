@@ -98,10 +98,9 @@ export interface Pm25History {
 }
 
 export interface AirStation {
-  aqi: number;
-  ageHours: number;
-  /** 只供參考，不計分；沒有資料時為 null。 */
-  pm25: Pm25History | null;
+  pm25: Pm25History;
+  /** 只供參考，不計分；沒有讀值時為 null。 */
+  current: { aqi: number; ageHours: number } | null;
 }
 
 export type NearbyItem = Facility & { distanceM: number };
@@ -119,7 +118,17 @@ export type FacilityDetail = { status: 'missing' } | { status: 'empty' } | { sta
 
 export type AirDetail =
   | { status: 'missing' }
-  | ({ status: 'ok'; station: NearbyItem; far: boolean; stale: boolean } & AirStation);
+  | {
+      status: 'ok';
+      /** 最近的測站與它的長期平均。 */
+      station: NearbyItem;
+      pm25: Pm25History;
+      far: boolean;
+      /** 各站近 12 個月平均的最低與最高。 */
+      range: [min: number, max: number];
+      /** 最近一個有讀值、而且沒有過期的測站；都沒有時為 null。 */
+      current: { stationName: string; aqi: number; ageHours: number; stale: boolean } | null;
+    };
 
 /** 所選位置所在方格的災害等級，意義見 src/lib/grid.ts。 */
 export type HazardLevels = Pick<Cell, 'liquefaction' | 'flood' | 'slope'>;
@@ -141,7 +150,8 @@ export type Ranks = Record<AxisId, Rank | null>;
 export interface AxisInputs {
   transit: { railM: number | null; busStops: number | null; youbikeStations: number | null };
   shopping: { supermarkets: number | null; convenienceStores: number | null };
-  air: (AirStation & { stationM: number }) | null;
+  /** pm25 為各站近 12 個月平均依距離加權的結果。 */
+  air: { pm25: number; stationM: number } | null;
   quiet: {
     /** 各等級道路的最近距離。 */
     roads: Record<RoadClass, number> | null;

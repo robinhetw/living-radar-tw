@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AXES, type AxisId } from '../config/axes.ts';
-import { AIR } from '../config/scoring.ts';
 import { PENDING_AXES } from '../config/sources.ts';
 import { createEvaluator } from '../engine/evaluate.ts';
 import { CENTER, createFixture } from '../engine/fixture.ts';
@@ -13,7 +12,7 @@ const FAR = Infinity;
 const base: AxisInputs = {
   transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
   shopping: { supermarkets: 3, convenienceStores: 8 },
-  air: { aqi: 45, ageHours: 2, stationM: 2345, pm25: null },
+  air: { pm25: 10.94, stationM: 2345 },
   quiet: {
     roads: { expressway: FAR, primary: FAR, secondary: FAR },
     nightMarketM: FAR,
@@ -56,15 +55,11 @@ test('採買：有與沒有', () => {
   );
 });
 
-test('空氣：正常、較遠且較舊、過期、缺漏', () => {
-  assert.equal(reason('air'), '最近測站（2.3 公里）2 小時前的 AQI 為 45');
+test('空氣：正常、較遠、缺漏', () => {
+  assert.equal(reason('air'), '近 12 個月 PM2.5 平均約 10.9 μg/m³，最近測站 2.3 公里');
   assert.equal(
-    reason('air', { aqi: 45, ageHours: 12, stationM: 15_000, pm25: null }),
-    '最近測站（15.0 公里）12 小時前的 AQI 為 45，測站較遠，僅供參考，資料較舊',
-  );
-  assert.equal(
-    reason('air', { aqi: 45, ageHours: AIR.expireAfterHours + 1, stationM: 500, pm25: null }),
-    '最近測站的資料已超過 24 小時，此軸不計分',
+    reason('air', { pm25: 12, stationM: 15_000 }),
+    '近 12 個月 PM2.5 平均約 12.0 μg/m³，最近測站 15.0 公里，測站較遠，僅供參考',
   );
   assert.equal(reason('air', null), missing('air'));
 });

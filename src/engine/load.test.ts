@@ -96,7 +96,30 @@ test('AQI: age comes from the time zone offset, and stations without a reading a
     { publishedAt, stations: [{ ...station, aqi: null as unknown as number }, { ...station, id: '2', aqi: 41 }] },
     now,
   );
-  assert.deepEqual(read.map((s) => [s.id, s.point.name, s.reading.aqi, s.reading.ageHours]), [['2', '甲測站', 41, 3]]);
+  assert.deepEqual([...read], [['2', { aqi: 41, ageHours: 3 }]]);
   assert.throws(() => readAqi({ publishedAt: 'x', stations: [{ ...station, aqi: 1 }] }, now));
-  assert.throws(() => readAqi({ publishedAt, stations: [] }, now));
+});
+
+test('the current AQI is optional: missing, broken or outdated files leave the air score alone', async () => {
+  const airOf = async (aqi?: unknown) => {
+    const dataset = await loadDataset(
+      async (file) => {
+        if (file !== 'aqi.json') return readCommitted(file);
+        if (aqi === undefined) throw new Error('HTTP 404');
+        return aqi;
+      },
+      now,
+    );
+    assert.deepEqual(dataset.failedSources, PENDING_SOURCES);
+    const { evaluation, detail } = createEvaluator(dataset)(CALIBRATION_POINTS[0], [], true);
+    assert.ok(evaluation.status === 'ok' && detail?.air.status === 'ok');
+    return { score: evaluation.scores.air, station: detail.air.station.name, current: detail.air.current };
+  };
+  const station = { id: '11', name: '士林', lat: 25.10334, lng: 121.516664, aqi: 45 };
+  const none = await airOf();
+  assert.deepEqual([none.score, none.station, none.current], [75, '士林測站', null]);
+  assert.deepEqual(await airOf('<!doctype html>'), none);
+  assert.deepEqual(await airOf({ publishedAt: '2026-12-27T09:00:00+08:00', stations: [station] }), none);
+  const fresh = await airOf({ publishedAt: '2026-12-29T09:00:00+08:00', stations: [station] });
+  assert.deepEqual(fresh, { ...none, current: { stationName: '士林測站', aqi: 45, ageHours: 3, stale: false } });
 });

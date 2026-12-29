@@ -13,12 +13,13 @@ import {
 import { distanceM, nearestOnLine, type LatLng } from '../lib/geo.ts';
 import { cellIndex, decodeCell } from '../lib/grid.ts';
 import { rankOf } from '../lib/rank.ts';
-import { quietPenalties, scoreInputs } from '../lib/score.ts';
+import { quietPenalties, scoreInputs, weightedPm25 } from '../lib/score.ts';
 import type { Dataset } from './load.ts';
 import {
   AXIS_KINDS,
   KIND_SOURCE,
   type AirDetail,
+  type AirStation,
   type AxisInputs,
   type Evaluation,
   type FacilityAxis,
@@ -109,8 +110,11 @@ export function createEvaluator(dataset: Dataset): Evaluate {
     return nearest;
   }
 
-  function nearestStation(p: LatLng): NearbyItem | undefined {
-    return stations.map((s) => ({ ...s, distanceM: distanceM(p, s) })).sort((a, b) => a.distanceM - b.distanceM)[0];
+  /** 所有測站，由近到遠。 */
+  function stationsFrom(p: LatLng): (NearbyItem & { reading: AirStation })[] {
+    return stations
+      .map((s) => ({ ...s, distanceM: distanceM(p, s), reading: airStations.get(s.id)! }))
+      .sort((a, b) => a.distanceM - b.distanceM);
   }
 
   /** 半徑內的設施依類別分組，每組由近到遠。 */
@@ -141,8 +145,8 @@ export function createEvaluator(dataset: Dataset): Evaluate {
     const nearestM = (kind: Kind) =>
       isMissing(kind) ? null : (nearby.get(kind)?.[0]?.distanceM ?? Infinity);
 
-    const station = failed.has('air') ? undefined : nearestStation(position);
-    const reading = (station && airStations.get(station.id)) ?? null;
+    const nearStations = failed.has('air') ? [] : stationsFrom(position);
+    const pm25 = weightedPm25(nearStations.map((s) => ({ distanceM: s.distanceM, pm25: s.reading.pm25.avg12 })));
     const hazard = failed.has('hazard') ? null : levels;
 
     const inputs: AxisInputs = {
@@ -155,7 +159,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
         supermarkets: count('supermarket'),
         convenienceStores: count('convenience'),
       },
-      air: station && reading ? { ...reading, stationM: station.distanceM } : null,
+      air: pm25 === null ? null : { pm25, stationM: nearStations[0]!.distanceM },
       quiet: {
         roads: isMissing('mainRoad')
           ? null
@@ -205,16 +209,27 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       };
     }
 
-    const air: AirDetail =
-      scores.air === null || !station || !reading
-        ? { status: 'missing' }
-        : {
-            status: 'ok',
-            station,
-            ...reading,
-            far: station.distanceM > AIR.farStationM,
-            stale: reading.ageHours > AIR.staleAfterHours,
-          };
+    function airDetail(): AirDetail {
+      const [nearest] = nearStations;
+      if (!nearest) return { status: 'missing' };
+      const { reading, ...station } = nearest;
+      const averages = nearStations.map((s) => s.reading.pm25.avg12);
+      const withAqi = nearStations.find((s) => s.reading.current && s.reading.current.ageHours <= AIR.expireAfterHours);
+      return {
+        status: 'ok',
+        station,
+        pm25: reading.pm25,
+        far: station.distanceM > AIR.farStationM,
+        range: [Math.min(...averages), Math.max(...averages)],
+        current: withAqi
+          ? {
+              stationName: withAqi.name,
+              ...withAqi.reading.current!,
+              stale: withAqi.reading.current!.ageHours > AIR.staleAfterHours,
+            }
+          : null,
+      };
+    }
 
     return {
       evaluation,
@@ -223,7 +238,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
         shopping: facilityDetail('shopping'),
         quiet: facilityDetail('quiet'),
         nuisance: facilityDetail('nuisance'),
-        air,
+        air: airDetail(),
         disaster: hazard ? { status: 'ok', ...hazard } : { status: 'missing' },
         district,
         rent: rents?.[code - 1] ?? null,

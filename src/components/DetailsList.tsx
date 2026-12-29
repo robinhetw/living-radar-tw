@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
 import { TRANSIT_CREDIT } from '../config/credits';
-import { FAULT_NOTE, FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT, SLOPE_TEXT } from '../config/labels';
+import { AQI_UNAVAILABLE, FAULT_NOTE, FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT, SLOPE_TEXT } from '../config/labels';
 import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
 import type {
   AirDetail,
@@ -103,24 +103,24 @@ function Air({ detail, ...selection }: Selection & { detail: AirDetail }) {
       <h4>
         最近測站
         <span>
-          AQI {detail.aqi}，{detail.ageHours} 小時前的資料
+          近 12 個月 PM2.5 平均 {detail.pm25.avg12}、近 36 個月 {detail.pm25.avg36} μg/m³
         </span>
       </h4>
       <ItemButton item={detail.station} {...selection} />
       {detail.far && <p className="muted">測站較遠，僅供參考</p>}
-      {detail.stale && <p className="muted">資料較舊</p>}
-      {detail.pm25 && (
-        <>
-          <h4>同測站 PM2.5 長期平均</h4>
-          <p>
-            近 12 個月 {detail.pm25.avg12}、近 36 個月 {detail.pm25.avg36} μg/m³
-          </p>
-          <p className="muted">
-            只供參考，不列入計分。數字是月均值的簡單平均（有效月數 {detail.pm25.months12} 與{' '}
-            {detail.pm25.months36}），不是官方公布的年平均。
-          </p>
-        </>
-      )}
+      <h4>
+        目前 AQI
+        <span>只供參考，不計分</span>
+      </h4>
+      <p>
+        {detail.current
+          ? `${detail.current.stationName} AQI ${detail.current.aqi}，${detail.current.ageHours} 小時前的資料${detail.current.stale ? '（較舊）' : ''}`
+          : AQI_UNAVAILABLE}
+      </p>
+      <p className="muted">
+        分數由雙北各測站的近 12 個月平均依距離加權，越近的測站影響越大。各站只在 {detail.range[0]}–{detail.range[1]}{' '}
+        μg/m³ 之間，差異很小。平均是月均值的簡單平均，不是官方公布的年平均。
+      </p>
     </>
   );
 }

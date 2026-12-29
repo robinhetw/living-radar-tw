@@ -26,9 +26,6 @@ function counts(items: [n: number, unit: string, name: string][]): string {
 /** score 必須與 inputs 來自同一次計算。 */
 export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): string {
   if (score === null) {
-    if (axis === 'air' && inputs.air && inputs.air.ageHours > AIR.expireAfterHours) {
-      return `最近測站的資料已超過 ${AIR.expireAfterHours} 小時，此軸不計分`;
-    }
     return PENDING_AXES.some(({ id }) => id === axis) ? PENDING_REASON : MISSING_REASON;
   }
 
@@ -52,12 +49,9 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       ]);
     }
     case 'air': {
-      const { aqi, ageHours, stationM } = inputs.air!;
-      const notes = [
-        stationM > AIR.farStationM && '，測站較遠，僅供參考',
-        ageHours > AIR.staleAfterHours && '，資料較舊',
-      ].filter(Boolean);
-      return `最近測站（${meters(stationM)}）${ageHours} 小時前的 AQI 為 ${aqi}${notes.join('')}`;
+      const { pm25, stationM } = inputs.air!;
+      const far = stationM > AIR.farStationM ? '，測站較遠，僅供參考' : '';
+      return `近 12 個月 PM2.5 平均約 ${pm25.toFixed(1)} μg/m³，最近測站 ${meters(stationM)}${far}`;
     }
     case 'quiet': {
       const { roads, nightMarketM, venues, templeM } = inputs.quiet;

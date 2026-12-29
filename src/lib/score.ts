@@ -64,15 +64,24 @@ export function scoreShopping(input: {
   );
 }
 
-export function scoreAir(reading: { aqi: number; ageHours: number } | null): Score {
-  if (reading === null || reading.ageHours > AIR.expireAfterHours) return null;
-  const { aqi } = reading;
-  if (!Number.isFinite(aqi) || aqi < 0) return null;
-  let previous: { aqi: number; score: number } = AIR.breakpoints[0];
+/** 各測站的 PM2.5 平均依距離加權；沒有測站時為 null。 */
+export function weightedPm25(stations: readonly { distanceM: number; pm25: number }[]): number | null {
+  let [sum, weights] = [0, 0];
+  for (const { distanceM, pm25 } of stations) {
+    const weight = 1 / Math.max(distanceM, AIR.idw.minDistanceM) ** AIR.idw.power;
+    sum += weight * pm25;
+    weights += weight;
+  }
+  return weights === 0 ? null : sum / weights;
+}
+
+export function scoreAir(pm25: number | null): Score {
+  if (pm25 === null || !Number.isFinite(pm25) || pm25 < 0) return null;
+  let previous: { pm25: number; score: number } = AIR.breakpoints[0];
   for (const point of AIR.breakpoints) {
-    if (aqi <= point.aqi) {
-      const span = point.aqi - previous.aqi;
-      const ratio = span === 0 ? 0 : (aqi - previous.aqi) / span;
+    if (pm25 <= point.pm25) {
+      const span = point.pm25 - previous.pm25;
+      const ratio = span === 0 ? 0 : (pm25 - previous.pm25) / span;
       return finish(previous.score + ratio * (point.score - previous.score));
     }
     previous = point;
@@ -142,7 +151,7 @@ export function scoreInputs(inputs: AxisInputs): Scores {
   return {
     transit: scoreTransit(inputs.transit),
     shopping: scoreShopping(inputs.shopping),
-    air: scoreAir(inputs.air),
+    air: scoreAir(inputs.air?.pm25 ?? null),
     quiet: scoreQuiet(inputs.quiet),
     nuisance: scoreNuisance(inputs.nuisance),
     disaster: scoreDisaster(inputs.disaster),

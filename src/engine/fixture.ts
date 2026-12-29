@@ -37,8 +37,8 @@ export function createFixture(): Dataset {
       { road: 'primary', line: [offsetM(CENTER, 350, -900), offsetM(CENTER, 350, 900)] },
     ],
     airStations: new Map([
-      [near, { aqi: 50, ageHours: 1, pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 } }],
-      [far, { aqi: 100, ageHours: 1, pm25: null }],
+      [near, { pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 }, current: null }],
+      [far, { pm25: { avg12: 15, months12: 12, avg36: 15, months36: 35 }, current: { aqi: 100, ageHours: 1 } }],
     ]),
     grid,
     rents: Array.from({ length: 41 }, () => ({

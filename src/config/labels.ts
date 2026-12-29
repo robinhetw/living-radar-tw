@@ -25,6 +25,8 @@ export const ROAD_NAMES: Record<RoadClass, string> = {
   secondary: '次要幹道',
 };
 
+export const AQI_UNAVAILABLE = '目前 AQI 尚未提供';
+
 /** 依淹水等級 0–3，接在「模擬深度」之後。 */
 export const FLOOD_DEPTHS = ['未達 0.3m', '0.3–0.5m', '0.5–1m', '1m 以上'] as const;
 

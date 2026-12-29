@@ -4,12 +4,13 @@
  */
 import type { Kind, RoadClass } from '../../src/engine/types.ts';
 
-const MIN_COUNT: Record<Exclude<Kind, 'mainRoad' | 'airStation'> | RoadClass, number> = {
+const MIN_COUNT: Record<Exclude<Kind, 'mainRoad'> | RoadClass, number> = {
   rail: 120,
   bus: 5_000,
   youbike: 2_000,
   incinerator: 4,
   landfill: 2,
+  airStation: 13,
   supermarket: 480,
   convenience: 2_200,
   nightMarket: 19,

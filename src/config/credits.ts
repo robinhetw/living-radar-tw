@@ -95,7 +95,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     use: '空氣品質',
     agency: '環境部',
     dataset: '空氣品質指標（AQI）、空氣品質監測月值、空氣品質監測站基本資料',
-    version: '長期平均為 2023-12 至 2026-11',
+    version: '計分用 2025-12 至 2026-11 的月平均',
     ...OGDL,
     source: 'air',
   },

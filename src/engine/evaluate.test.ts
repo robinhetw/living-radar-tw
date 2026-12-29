@@ -15,7 +15,7 @@ test('every axis is scored from the nearby facilities', () => {
   assert.deepEqual(evaluation.scores, {
     transit: 57, // 50 + 30 × grow(2, 25) + 20 × grow(1, 20)
     shopping: 17, // 55/4 + 45/15
-    air: 85,
+    air: 69, // 12 與 15 依 1/2000² 與 1/9000² 加權，約 12.14
     quiet: 76, // 100 − 30 × (200 − 90) / 170 − 30 × 1/6
     nuisance: 97, // 15 × (500 − 400) / 450
     disaster: 68, // 100 − 25 − 0.3 × 25
@@ -39,7 +39,7 @@ test('a failed source blanks only the axes that depend on it', () => {
   assert.deepEqual(evaluation.scores, {
     transit: 57,
     shopping: null,
-    air: 85,
+    air: 69,
     quiet: null,
     nuisance: null,
     disaster: null,
@@ -97,11 +97,13 @@ test('only the road that costs the most is listed, at its nearest position', () 
   assert.deepEqual([venue?.total, venue?.penalty], [1, 5], 'venues count within their own radius only');
 });
 
-test('air uses the nearest station and carries its long-term average', () => {
+test('air lists the nearest station, and the current AQI of the nearest one that has it', () => {
   const { detail } = evaluate(CENTER, [], true);
   assert.ok(detail?.air.status === 'ok');
   assert.equal(detail.air.station.name, '近的測站');
-  assert.equal(detail.air.pm25?.avg12, 12);
+  assert.equal(detail.air.pm25.avg12, 12);
+  assert.deepEqual(detail.air.range, [12, 15]);
+  assert.deepEqual(detail.air.current, { stationName: '遠的測站', aqi: 100, ageHours: 1, stale: false });
 });
 
 test('unpublished rent stays null, and a rent file that failed to load is null as a whole', () => {

@@ -103,16 +103,17 @@ write('incinerator', packPoints(atLeast('incinerator', clip(incinerators)).map((
 
 write('rent', buildRents(readJson<RawRent[]>(`${RAW}/rent.json`)));
 
-interface RawAir {
+interface RawAir extends NamedPoint {
   siteId: string;
   siteType: string;
   pm25: { avg12: number; months12: number; avg36: number; months36: number };
 }
 // 計分只用一般站，交通站、背景站與公園站不代表住家環境。
-const history: AirHistoryFile = Object.fromEntries(
+const history: AirHistoryFile = atLeast(
+  'airStation',
   readJson<RawAir[]>(`${RAW}/air-quality.json`)
     .filter((s) => s.siteType === '一般站')
-    .map(({ siteId, pm25 }) => [siteId, pm25]),
+    .map(({ siteId, name, lat, lng, pm25 }) => ({ id: siteId, name: cleanName(name), lat, lng, pm25 })),
 );
 write('air-history', history);
 

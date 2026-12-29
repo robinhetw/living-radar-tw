@@ -42,7 +42,8 @@ const levelsText = SCORE_LEVELS.map(({ name, min }, i) => {
   return min === 0 ? `未滿 ${above.min} 分為${name}` : `${min}–${above.min - 1} 分為${name}`;
 }).join('，');
 
-const airText = AIR.breakpoints.map(({ aqi, score }) => `AQI ${aqi} 為 ${score} 分`).join('、');
+const airText = AIR.breakpoints
+  .map(({ pm25, score }, i) => `${pm25} ${i === 0 ? '以下' : i === AIR.breakpoints.length - 1 ? '以上' : ''}為 ${score} 分`).join('、');
 
 const floodText = FLOOD_DEPTHS.map((depth, i) => {
   const points = DISASTER.floodPenalty[i];
@@ -76,9 +77,12 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
     limit: '不計入傳統市場與其他商店。店家資料可能缺漏或過時。',
   },
   air: {
-    intro: '用最近測站的空氣品質指標（AQI）換算，數值越低分數越高。',
-    rules: [`${airText}，中間的數值按比例換算。`],
-    limit: `測站超過 ${AIR.farStationM / 1000} 公里會註明僅供參考；資料超過 ${AIR.staleAfterHours} 小時會註明較舊，超過 ${AIR.expireAfterHours} 小時就不計分。`,
+    intro: '用環境部測站近 12 個月的 PM2.5 平均換算，濃度越低分數越高。',
+    rules: [
+      '所選位置的濃度由雙北的一般測站依距離加權，越近的測站影響越大。交通站、公園站與背景站不代表住家環境，不列入。',
+      `${airText}（單位 μg/m³），中間的數值按比例換算。`,
+    ],
+    limit: `各測站的差異很小，所以雙北各地的分數很接近，相差幾分沒有太大意義。5 是世界衛生組織的建議值，12 是台灣的年平均標準；各濃度給幾分是本站的判斷。測站反映的是一般環境，不含巷口車流、餐廳油煙等局部來源。最近的測站超過 ${AIR.farStationM / 1000} 公里會註明僅供參考。目前 AQI 變動快，只供參考、不計分；超過 ${AIR.staleAfterHours} 小時會註明較舊，超過 ${AIR.expireAfterHours} 小時就不顯示。`,
   },
   quiet: {
     intro: '從 100 分往下扣，依附近的道路、人潮與宮廟推估。',

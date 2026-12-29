@@ -8,6 +8,7 @@ import {
   quietPenalties,
   saturate,
   scoreAir,
+  weightedPm25,
   scoreDisaster,
   scoreNuisance,
   scoreQuiet,
@@ -127,16 +128,21 @@ test('any missing source makes the whole axis null, never 0', () => {
 });
 
 test('air matches every breakpoint and interpolates between them', () => {
-  for (const { aqi, score } of AIR.breakpoints) assert.equal(scoreAir({ aqi, ageHours: 0 }), score);
-  assert.equal(scoreAir({ aqi: 75, ageHours: 0 }), Math.round((85 + 60) / 2));
-  assert.equal(scoreAir({ aqi: 500, ageHours: 0 }), 0);
+  for (const { pm25, score } of AIR.breakpoints) assert.equal(scoreAir(pm25), score);
+  assert.equal(scoreAir(11), 75);
+  assert.equal(scoreAir(0), 100);
+  assert.equal(scoreAir(80), 0);
+  assert.equal(scoreAir(NaN), null);
+  assert.equal(scoreAir(-1), null);
+  for (let v = 0; v < 50; v += 0.5) assert.ok(scoreAir(v + 0.5)! <= scoreAir(v)!);
 });
 
-test('air is null when expired or invalid, but still scored when only stale', () => {
-  assert.equal(scoreAir({ aqi: 50, ageHours: AIR.expireAfterHours + 1 }), null);
-  assert.equal(scoreAir({ aqi: 50, ageHours: AIR.staleAfterHours + 1 }), 85);
-  assert.equal(scoreAir({ aqi: NaN, ageHours: 0 }), null);
-  assert.equal(scoreAir({ aqi: -1, ageHours: 0 }), null);
+test('PM2.5 is weighted by distance and stays within the range of the stations', () => {
+  assert.equal(weightedPm25([]), null);
+  assert.equal(weightedPm25([{ distanceM: 5000, pm25: 11 }]), 11);
+  assert.equal(weightedPm25([{ distanceM: 1000, pm25: 10 }, { distanceM: 1000, pm25: 12 }]), 11);
+  const atStation = weightedPm25([{ distanceM: 0, pm25: 10 }, { distanceM: 5000, pm25: 12 }])!;
+  assert.ok(atStation >= 10 && atStation < 10.01);
 });
 
 test('disaster: the worst hazard counts in full, the others in part', () => {

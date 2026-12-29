@@ -22,14 +22,15 @@ export interface OsmFile {
   roads: Record<RoadClass, PackedLines>;
 }
 
+/** 由排程產生，可能不存在。 */
 export interface AqiFile {
   /** ISO 8601，含時區。 */
   publishedAt: string;
   stations: { id: string; name: string; lat: number; lng: number; aqi: number }[];
 }
 
-/** 以測站 id 查詢。 */
-export type AirHistoryFile = Record<string, Pm25History>;
+/** 計分用的一般測站。 */
+export type AirHistoryFile = { id: string; name: string; lat: number; lng: number; pm25: Pm25History }[];
 
 /** 各軸的分數分布；尚未接入的軸沒有。產生方式見 scripts/scoring/ranking.ts。 */
 export type RankingFile = Partial<Record<AxisId, ScoreCounts>>;

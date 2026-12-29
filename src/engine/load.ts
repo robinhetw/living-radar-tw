@@ -62,17 +62,21 @@ function unpackLayer(file: { rows: number; cols: number }, packed: string, max: 
   return cells;
 }
 
-export function readAqi(file: AqiFile, now: Date): { point: NamedPoint; id: string; reading: AirStation }[] {
+/** 目前 AQI，以測站 id 查詢；沒有讀值的測站（例如維護中）不列入。 */
+export function readAqi(file: AqiFile, now: Date): Map<string, NonNullable<AirStation['current']>> {
   const ageHours = Math.floor((now.getTime() - Date.parse(file.publishedAt)) / HOUR_MS);
   if (!Number.isFinite(ageHours)) throw new Error('Invalid publishedAt');
-  // 測站維護時沒有讀值，改用下一個最近的測站。
-  const valid = file.stations.filter(({ aqi }) => Number.isFinite(aqi) && aqi >= 0);
-  if (valid.length === 0) throw new Error('No station has a valid AQI');
-  return valid.map(({ id, name, lat, lng, aqi }) => ({
-    id,
-    point: { name: `${name}測站`, lat, lng },
-    reading: { aqi, ageHours: Math.max(ageHours, 0), pm25: null },
-  }));
+  return new Map(
+    file.stations
+      .filter(({ aqi }) => Number.isFinite(aqi) && aqi >= 0)
+      .map(({ id, aqi }) => [id, { aqi, ageHours: Math.max(ageHours, 0) }]),
+  );
+}
+
+function readAirHistory(file: AirHistoryFile): AirHistoryFile {
+  const valid = ({ lat, lng, pm25 }: AirHistoryFile[number]) => [lat, lng, pm25.avg12].every((n) => Number.isFinite(n) && n > 0);
+  if (!file.every(valid)) throw new Error('Invalid air station');
+  return notEmpty(file);
 }
 
 /** 把同一處的取樣點合成一筆，以最靠近平均位置的取樣點作為標示位置。 */
@@ -117,7 +121,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
       () => null,
     );
 
-  const [district, hazard, rail, bus, youbike, incinerator, osm, air, airHistory, rents, ranking] =
+  const [district, hazard, rail, bus, youbike, incinerator, osm, air, aqi, rents, ranking] =
     await Promise.all([
       readJson('district.json').then((data) =>
         unpackLayer(data as DistrictFile, (data as DistrictFile).district, DISTRICTS.length),
@@ -137,8 +141,9 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
           notEmpty(unpackLines(data.roads[road])).map((line): Road => ({ road, line })),
         ),
       })),
-      load('air', 'aqi.json', (data: AqiFile) => readAqi(data, now)),
-      PENDING_SOURCES.includes('air') ? null : optional<AirHistoryFile>('air-history.json'),
+      load('air', 'air-history.json', readAirHistory),
+      // 目前 AQI 只供參考，沒有這個檔案或內容有誤都不影響分數。
+      readJson('aqi.json').then((data) => readAqi(data as AqiFile, now)).catch(() => null),
       optional<RentFile>('rent.json'),
       optional<RankingFile>('ranking.json'),
     ]);
@@ -154,9 +159,9 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
   add('youbike', youbike);
   add('incinerator', incinerator);
   for (const [kind, points] of osm?.places ?? []) add(kind, points);
-  for (const { id, point, reading } of air ?? []) {
-    airStations.set(facilities.length, { ...reading, pm25: airHistory?.[id] ?? null });
-    add('airStation', [point]);
+  for (const { id, name, lat, lng, pm25 } of air ?? []) {
+    airStations.set(facilities.length, { pm25, current: aqi?.get(id) ?? null });
+    add('airStation', [{ name: `${name}測站`, lat, lng }]);
   }
 
   const grid = Uint16Array.from(district, (code, i) =>
