@@ -12,23 +12,26 @@ test('every field survives a round trip through Uint16Array', () => {
   for (let district = 0; district <= 63; district++) {
     for (const liquefaction of [0, 1, 2, 3] as Level[]) {
       for (const flood of [0, 1, 2, 3] as Level[]) {
-        cells[0] = encodeCell({ district, liquefaction, flood });
-        assert.deepEqual(decodeCell(cells[0]), { district, liquefaction, flood });
-        assert.equal(cells[0] >> 10, 0, 'reserved bits stay 0');
+        for (const slope of [0, 1, 2, 3] as Level[]) {
+          cells[0] = encodeCell({ district, liquefaction, flood, slope });
+          assert.deepEqual(decodeCell(cells[0]), { district, liquefaction, flood, slope });
+          assert.equal(cells[0] >> 12, 0, 'reserved bits stay 0');
+        }
       }
     }
   }
 });
 
-test('bit layout is fixed: district 0-5, liquefaction 6-7, flood 8-9', () => {
-  assert.equal(encodeCell({ district: 41, liquefaction: 0, flood: 0 }), 41);
-  assert.equal(encodeCell({ district: 0, liquefaction: 3, flood: 0 }), 0b11 << 6);
-  assert.equal(encodeCell({ district: 0, liquefaction: 0, flood: 3 }), 0b11 << 8);
+test('bit layout is fixed: district 0-5, liquefaction 6-7, flood 8-9, slope 10-11', () => {
+  assert.equal(encodeCell({ district: 41, liquefaction: 0, flood: 0, slope: 0 }), 41);
+  assert.equal(encodeCell({ district: 0, liquefaction: 3, flood: 0, slope: 0 }), 0b11 << 6);
+  assert.equal(encodeCell({ district: 0, liquefaction: 0, flood: 3, slope: 0 }), 0b11 << 8);
+  assert.equal(encodeCell({ district: 0, liquefaction: 0, flood: 0, slope: 3 }), 0b11 << 10);
 });
 
 test('rejects district codes that do not fit in 6 bits', () => {
   for (const district of [-1, 64, 1.5, NaN]) {
-    assert.throws(() => encodeCell({ district, liquefaction: 0, flood: 0 }), RangeError);
+    assert.throws(() => encodeCell({ district, liquefaction: 0, flood: 0, slope: 0 }), RangeError);
   }
 });
 

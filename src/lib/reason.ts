@@ -1,6 +1,6 @@
 /** 每軸一句評分原因。只使用計分當下的輸入，因此不會與畫面上的分數矛盾。 */
 import type { AxisId } from '../config/axes.ts';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES } from '../config/labels.ts';
+import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES, SLOPE_TEXT } from '../config/labels.ts';
 import { AIR, NUISANCE, QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring.ts';
 import { PENDING_AXES } from '../config/sources.ts';
 import type { AxisInputs } from '../engine/types.ts';
@@ -26,9 +26,6 @@ function counts(items: [n: number, unit: string, name: string][]): string {
 /** score 必須與 inputs 來自同一次計算。 */
 export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): string {
   if (score === null) {
-    if (axis === 'air' && inputs.air && inputs.air.ageHours > AIR.expireAfterHours) {
-      return `最近測站的資料已超過 ${AIR.expireAfterHours} 小時，此軸不計分`;
-    }
     return PENDING_AXES.some(({ id }) => id === axis) ? PENDING_REASON : MISSING_REASON;
   }
 
@@ -45,19 +42,21 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `${rail}，${others}`;
     }
     case 'shopping': {
-      const { supermarkets, convenienceStores } = inputs.shopping;
-      return counts([
+      const { supermarkets, convenienceStores, marketM, nightMarketM } = inputs.shopping;
+      const stores = counts([
         [supermarkets!, '間', KIND_NAMES.supermarket],
         [convenienceStores!, '間', KIND_NAMES.convenience],
       ]);
+      const markets = [
+        Number.isFinite(marketM) && `${KIND_NAMES.market} ${meters(marketM!)}`,
+        Number.isFinite(nightMarketM) && `${KIND_NAMES.nightMarket} ${meters(nightMarketM!)}`,
+      ].filter(Boolean);
+      return markets.length > 0 ? `${stores}；最近的${markets.join('、')}` : `${stores}；沒有${KIND_NAMES.market}或${KIND_NAMES.nightMarket}`;
     }
     case 'air': {
-      const { aqi, ageHours, stationM } = inputs.air!;
-      const notes = [
-        stationM > AIR.farStationM && '，測站較遠，僅供參考',
-        ageHours > AIR.staleAfterHours && '，資料較舊',
-      ].filter(Boolean);
-      return `最近測站（${meters(stationM)}）${ageHours} 小時前的 AQI 為 ${aqi}${notes.join('')}`;
+      const { pm25, stationM } = inputs.air!;
+      const far = stationM > AIR.farStationM ? '，測站較遠，僅供參考' : '';
+      return `近 12 個月 PM2.5 平均約 ${pm25.toFixed(1)} μg/m³，最近測站 ${meters(stationM)}${far}`;
     }
     case 'quiet': {
       const { roads, nightMarketM, venues, templeM } = inputs.quiet;
@@ -82,9 +81,9 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `扣分來自${sources.join('、')}`;
     }
     case 'disaster': {
-      const { flood, liquefaction } = inputs.disaster!;
+      const { flood, liquefaction, slope } = inputs.disaster!;
       const soil = `${liquefaction === 0 ? '' : '土壤液化'}${LIQUEFACTION_TEXT[liquefaction]}`;
-      return `淹水模擬深度${flood === 0 ? '' : ' '}${FLOOD_DEPTHS[flood]}；${soil}`;
+      return `淹水模擬深度${flood === 0 ? '' : ' '}${FLOOD_DEPTHS[flood]}；${soil}${slope === 0 ? '' : `；位於${SLOPE_TEXT[slope]}`}`;
     }
   }
 }

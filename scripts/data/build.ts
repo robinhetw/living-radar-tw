@@ -6,7 +6,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
+import { isMislabelled } from '../../src/config/places.ts';
+import { KIND_RADIUS_M, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
 import type { LatLng } from '../../src/lib/geo.ts';
 import { GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import type { NamedPoint } from '../../src/lib/packed.ts';
@@ -14,8 +15,10 @@ import type { AirHistoryFile, OsmFile } from '../../src/engine/files.ts';
 import { groupPlaces } from '../../src/engine/load.ts';
 import { OSM_KINDS, type RoadClass } from '../../src/engine/types.ts';
 import { clipToSearchArea } from './clip.ts';
-import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
+import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
+import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
+import { missingMarkets } from './markets.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
 import { buildRoads, type RawRoadPoint } from './roads.ts';
@@ -59,6 +62,12 @@ const cells = buildGrid({
   district: rasterize(features('districts'), districtCode),
   liquefaction: rasterize(features('liquefaction'), liquefactionLevel),
   flood: rasterize(features('flood'), floodLevel),
+  slope: rasterize(
+    Object.entries(SLOPE_SOURCES).flatMap(([name, level]) =>
+      features(name).map(({ geometry }) => ({ geometry, properties: { level } })),
+    ),
+    ({ level }) => Number(level),
+  ),
 });
 const size = { rows: GRID_ROWS, cols: GRID_COLS };
 write('district', { ...size, district: packCells(cells.district, GRID_COLS) });
@@ -66,6 +75,7 @@ write('hazard', {
   ...size,
   liquefaction: packCells(cells.liquefaction, GRID_COLS),
   flood: packCells(cells.flood, GRID_COLS),
+  slope: packCells(cells.slope, GRID_COLS),
 });
 
 // ---------------------------------------------------------------- 交通與焚化廠
@@ -94,16 +104,17 @@ write('incinerator', packPoints(atLeast('incinerator', clip(incinerators)).map((
 
 write('rent', buildRents(readJson<RawRent[]>(`${RAW}/rent.json`)));
 
-interface RawAir {
+interface RawAir extends NamedPoint {
   siteId: string;
   siteType: string;
   pm25: { avg12: number; months12: number; avg36: number; months36: number };
 }
 // 計分只用一般站，交通站、背景站與公園站不代表住家環境。
-const history: AirHistoryFile = Object.fromEntries(
+const history: AirHistoryFile = atLeast(
+  'airStation',
   readJson<RawAir[]>(`${RAW}/air-quality.json`)
     .filter((s) => s.siteType === '一般站')
-    .map(({ siteId, pm25 }) => [siteId, pm25]),
+    .map(({ siteId, name, lat, lng, pm25 }) => ({ id: siteId, name: cleanName(name), lat, lng, pm25 })),
 );
 write('air-history', history);
 
@@ -112,9 +123,13 @@ write('air-history', history);
 if (existsSync(RAW_OSM)) {
   const raw = readJson<{ sourceTimestamp: string; points: RawOsmPoint[] }>(RAW_OSM);
   const isRoad = (p: { kind: string }) => p.kind === 'elevatedRoad' || p.kind === 'mainRoad';
-  const places = raw.points.filter((p) => !isRoad(p));
+  const places = raw.points.filter((p) => !isRoad(p) && !isMislabelled(p.kind, p.name));
   const { markets } = readJson<{ markets: NightMarket[] }>('scripts/data/night-markets.json');
   places.push(...supplementNightMarkets(places, markets));
+  const roster = readJson<{ markets: NamedPoint[] }>('scripts/data/markets.json').markets;
+  places.push(...missingMarkets(places, roster));
+  const { sites } = readJson<{ sites: Landfill[] }>('scripts/data/landfills.json');
+  places.push(...landfillPoints(sites, 1 + places.reduce((max, p) => Math.max(max, p.place ?? 0), 0)));
   const kinds = new Set<string>(Object.values(OSM_SOURCE_KINDS).flat());
   for (const { kind } of places) if (!kinds.has(kind)) throw new Error(`不認得的 OSM 類型：${kind}`);
   const roads = buildRoads(raw.points.filter(isRoad) as unknown as RawRoadPoint[], clip);
@@ -122,7 +137,7 @@ if (existsSync(RAW_OSM)) {
     sourceTimestamp: raw.sourceTimestamp,
     points: Object.fromEntries(
       OSM_KINDS.map((kind) => {
-        const points = osmPoints(clip(places, kind === 'venue' ? QUIET.venue.radiusM : SCAN_RADIUS_M), kind);
+        const points = osmPoints(clip(places, KIND_RADIUS_M[kind] ?? SCAN_RADIUS_M), kind);
         return [kind, packPoints(atLeast(kind, points, groupPlaces(points).length))];
       }),
     ) as OsmFile['points'],

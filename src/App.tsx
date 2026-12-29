@@ -22,7 +22,7 @@ import { nearestDistanceM, roundPosition, type LatLng } from './lib/geo';
 import { findSaved } from './lib/savedPlaces';
 import { usePlaceNames } from './lib/usePlaceNames';
 import { useSavedPlaces } from './lib/useSavedPlaces';
-import { buildShareUrl, parseUrlState } from './lib/urlState';
+import { buildShareUrl, parseUrlState, type UrlPoint } from './lib/urlState';
 
 const TOAST_MS = 6000;
 
@@ -31,8 +31,7 @@ function calibrationPoint(id: (typeof CALIBRATION_POINTS)[number]['id']): LatLng
   return { lat, lng };
 }
 
-function initialPoints(): Record<PointId, LatLng> {
-  const fromUrl = parseUrlState(window.location.search);
+function initialPoints(fromUrl: UrlPoint | null): Record<PointId, LatLng> {
   return {
     A: fromUrl ? { lat: fromUrl.lat, lng: fromUrl.lng } : calibrationPoint('taipei-main'),
     B: calibrationPoint('banqiao'),
@@ -53,7 +52,9 @@ function findItem(detail: PointDetail, id: number): NearbyItem | null {
 }
 
 export default function App() {
-  const [points, setPoints] = useState(initialPoints);
+  /** 開啟頁面時的網址；之後網址跟著地點改變，這裡不變。 */
+  const [opened] = useState(() => parseUrlState(window.location.search));
+  const [points, setPoints] = useState(() => initialPoints(opened));
   const [activePoint, setActivePoint] = useState<PointId>('A');
   const [expanded, setExpanded] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -61,7 +62,7 @@ export default function App() {
   const [revealRequest, setRevealRequest] = useState(0);
   /** 在地圖上點到的設施（離點擊處最近的在前）與點擊的位置。 */
   const [inspected, setInspected] = useState<{ facilities: Facility[]; position: LatLng } | null>(null);
-  const [showHint, setShowHint] = useState(() => parseUrlState(window.location.search) === null);
+  const [showHint, setShowHint] = useState(opened === null);
   const [failedSources, setFailedSources] = useState<SourceId[]>([]);
   const [toast, setToast] = useState<{ text: string } | null>(null);
   const [isConfirmingShare, setIsConfirmingShare] = useState(false);
@@ -73,8 +74,10 @@ export default function App() {
   const { states, features, failed, queryLive, locate } = useEngine(points, failedSources);
   const { places: saved, save, remove } = useSavedPlaces((text) => setToast({ text }));
   const [isSearching, setIsSearching] = useState(false);
-  const { names, remember } = usePlaceNames(points, states, saved, isSearching);
+  const { names, linked, publicName, remember } = usePlaceNames(points, states, saved, isSearching, opened);
   const { committed } = states[activePoint];
+  /** 名稱以座標查得，因此一定屬於網址要寫入的位置。 */
+  const urlName = committed ? publicName(committed.position) : undefined;
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   /** 地點或目前編輯的對象每次改變都加 1，用來判斷等待剪貼簿期間是否變動過。 */
@@ -122,14 +125,14 @@ export default function App() {
     clearPointNotices();
   }
 
-  // 網址跟著目前編輯的地點；範圍外的地點不寫入網址。
+  // 網址跟著目前編輯的地點，查到地名後再補上名稱；範圍外的地點不寫入網址。
   useEffect(() => {
     if (!hasInteracted.current || !committed) return;
     const url = committed.detail
-      ? buildShareUrl(window.location.href, committed.position)
+      ? buildShareUrl(window.location.href, committed.position, urlName)
       : import.meta.env.BASE_URL;
     window.history.replaceState(null, '', url);
-  }, [committed]);
+  }, [committed, urlName]);
 
   useEffect(() => {
     if (!toast) return;
@@ -156,7 +159,8 @@ export default function App() {
       setIsConfirmingShare(true);
       return;
     }
-    const url = buildShareUrl(window.location.href, committed.position);
+    const url = buildShareUrl(window.location.href, committed.position, urlName);
+    const warning = `連結含${url.includes('&name=') ? '地名與' : ''}座標，請勿分享住家的精確位置。`;
     const version = pointVersion.current;
     const hasChanged = () => version !== pointVersion.current;
     try {
@@ -164,14 +168,14 @@ export default function App() {
       const copied = hasChanged()
         ? `已複製的是按下分享時的地點 ${activePoint}，不是目前的位置。`
         : `已複製地點 ${activePoint} 的連結。`;
-      setToast({ text: `${copied}連結含座標，請勿分享住家的精確位置。` });
+      setToast({ text: `${copied}${warning}` });
     } catch {
       if (hasChanged()) {
         setToast({ text: '無法自動複製，而且地點已變動。請再按一次「複製分享連結」。' });
         return;
       }
       setFallbackUrl(url);
-      setToast({ text: '無法自動複製。連結含座標，請勿分享住家的精確位置。' });
+      setToast({ text: `無法自動複製。${warning}` });
     }
   }
 
@@ -238,6 +242,7 @@ export default function App() {
         <SidePanel
           points={points}
           names={names}
+          linked={linked}
           states={states}
           engineFailed={failed}
           activePoint={activePoint}

@@ -1,0 +1,108 @@
+# 每 4 小時抓一次環境部的目前 AQI，存成 aqi.json。只供畫面參考，不影響分數。
+#
+# - 排程只在預設分支上執行，所以合併到 main 以後才會開始。
+# - 金鑰放在 GitHub Secret MOENV_API_KEY，只有「抓取」這一步讀得到。沒有設定時直接結束，不算失敗；
+#   網站會顯示「目前 AQI 尚未提供」。
+# - 通過驗證的檔案提交到獨立的 aqi-data 分支（與 main 沒有共同歷史），一律一般推送，不強制覆寫。
+#   部署流程建立後，由部署把它放到網站的 data/aqi.json，瀏覽器只讀同網域的檔案。
+name: Update AQI
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-aqi
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # 指定 bash 時 GitHub 會加上 -e -o pipefail。
+    shell: bash
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      updated: ${{ steps.fetch.outputs.updated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      # 不執行 npm install，避免第三方套件接觸到金鑰。
+      - name: Fetch and verify
+        id: fetch
+        env:
+          MOENV_API_KEY: ${{ secrets.MOENV_API_KEY }}
+        run: |
+          if [[ -z "$MOENV_API_KEY" ]]; then
+            echo '::notice::沒有設定 MOENV_API_KEY，略過更新'
+            echo 'updated=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node --experimental-strip-types scripts/aqi/update.ts "$RUNNER_TEMP/aqi.json"
+          echo 'updated=true' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.fetch.outputs.updated == 'true'
+        with:
+          name: aqi
+          path: ${{ runner.temp }}/aqi.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: fetch
+    if: needs.fetch.outputs.updated == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aqi
+          path: ${{ runner.temp }}/aqi
+
+      # Token 只經由環境變數交給 git，不出現在參數、URL 或設定檔。
+      - name: Publish to the aqi-data branch
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          branch=refs/heads/aqi-data
+          work="$(mktemp -d)"
+          git init --quiet --initial-branch=aqi-data "$work"
+          cd "$work"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # shellcheck disable=SC2016 # 刻意不展開，由 git 執行時才讀環境變數
+          git config credential.helper '!f() { echo username=x-access-token; echo "password=$PUSH_TOKEN"; }; f'
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+
+          # 先存進變數，查詢失敗時才會中止，而不是被當成分支不存在。
+          existing="$(git ls-remote origin "$branch")"
+          if [[ -n "$existing" ]]; then
+            git fetch --quiet --depth=1 origin "$branch"
+            git reset --quiet --hard FETCH_HEAD
+          fi
+
+          cp --remove-destination "$RUNNER_TEMP/aqi/aqi.json" "$work"
+          git add aqi.json
+          if git diff --cached --quiet; then
+            echo '資料與已發布的相同，不提交。'
+            exit 0
+          fi
+          git commit --quiet --message 'data: update AQI'
+          git push --quiet origin "HEAD:$branch"

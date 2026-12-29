@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DISTRICTS } from '../../src/config/districts.ts';
+import { isMislabelled } from '../../src/config/places.ts';
 import { groupPlaces } from '../../src/engine/load.ts';
 import { distanceM, nearestOnLine, offsetM, type LatLng } from '../../src/lib/geo.ts';
 import { cellCenter, GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import { unpackCells, unpackLines, unpackPoints } from '../../src/lib/packed.ts';
 import { clipToSearchArea } from './clip.ts';
-import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
+import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { readFileSync } from 'node:fs';
+import { missingMarkets } from './markets.ts';
+import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
@@ -133,6 +136,17 @@ test('samples of one place become one facility; places and single points stay ap
   assert.equal(groupPlaces(unpackPoints(packPoints(osmPoints(raw, 'nightMarket')))).length, 1);
 });
 
+test('shops and stalls whose name contradicts the OSM tag are recognised', () => {
+  const wrong = (kind: string, names: string[]) => names.filter((name) => isMislabelled(kind, name));
+  const nonFood = ['特力屋', 'IKEA 新莊店', '九宏五金行', '小人物五金', '全國電子', '屈臣氏 南雅店', '萬家福 內湖店'];
+  assert.deepEqual(wrong('supermarket', nonFood), nonFood);
+  assert.deepEqual(wrong('supermarket', ['全聯福利中心', '大龍食品五金大賣場', '家樂福超市', '里仁', "Mia C'bon", '']), []);
+  const stalls = ['最佳拍檔滷味', '阿姨水果攤', '現烤蛋糕', '吉祥洋酒'];
+  assert.deepEqual(wrong('nightlife', stalls), stalls);
+  assert.deepEqual(wrong('nightlife', ['參號五金行', '七大狼BAR', '精釀吧', '']), []);
+  assert.equal(isMislabelled('convenience', '水果'), false);
+});
+
 test('nightlife and malls become one kind', () => {
   const at = { lat: 25, lng: 121.5 };
   const raw = ['nightlife', 'mall', 'temple'].map((kind) => ({ kind, name: kind, ...at }));
@@ -215,6 +229,25 @@ test('the night market missing from osm.json is added once, as one place', () =>
   assert.equal(add([same('新莊廟街夜市', 5000)]).length, added.length, 'the same name far away is another place');
 });
 
+test('markets missing from OSM are added once, and skipped when OSM has them', () => {
+  const { markets } = JSON.parse(readFileSync('scripts/data/markets.json', 'utf8')) as { markets: { name: string; lat: number; lng: number }[] };
+  assert.equal(missingMarkets([], markets).length, markets.length);
+  const existing: RawOsmPoint = { kind: 'market', name: '別的寫法', ...offsetM(markets[0]!, 60, 0) };
+  assert.equal(missingMarkets([existing], markets).length, markets.length - 1);
+  assert.equal(missingMarkets([{ ...existing, kind: 'nightMarket' }], markets).length, markets.length);
+});
+
+test('landfills are sampled along the edge and inside, one numbered place each', () => {
+  const { sites } = JSON.parse(readFileSync('scripts/data/landfills.json', 'utf8')) as { sites: Landfill[] };
+  const points = landfillPoints(sites, 7);
+  assert.deepEqual([...new Set(points.map((p) => p.place))], sites.map((_, i) => 7 + i));
+  for (const [i, { name, outline }] of sites.entries()) {
+    assert.deepEqual(outline[0], outline.at(-1), `${name} is a closed ring`);
+    const own = points.filter((p) => p.place === 7 + i);
+    for (const [lng, lat] of outline) assert.ok(own.some((p) => distanceM(p, { lat, lng }) <= 41));
+  }
+});
+
 test('too few records stop the build', () => {
   assert.throws(() => atLeast('funeral', []));
   assert.throws(() => atLeast('funeral', Array(5000), 1), 'samples do not count as places');
@@ -275,6 +308,7 @@ function grid(layers: { district: Feature[]; liquefaction?: Feature[]; flood?: F
     district: rasterize(layers.district, districtCode),
     liquefaction: rasterize(layers.liquefaction ?? [], liquefactionLevel),
     flood: rasterize(layers.flood ?? [], floodLevel),
+    slope: rasterize([], () => 0),
   });
   return (row: number, col: number) => {
     const i = (ROW + row) * GRID_COLS + COL + col;
@@ -312,6 +346,22 @@ test('a hazard level counts once a quarter of the land in the cell reaches it', 
   // 較深的面積也算在較淺的等級內。
   assert.equal(flood([box(0, 0, 20, 100), '0.5-1.0'], [box(20, 0, 40, 100), '0.3-0.5']), 1);
   assert.equal(flood([box(0, 0, 30, 100), '>3.0'], [box(30, 0, 100, 100), '0.3-0.5']), 3);
+});
+
+test('slope hazards use the same quarter rule, and the more severe source wins', () => {
+  const cells = buildGrid({
+    district: rasterize([feature(polygon(box(0, 0, 200, 100)), songshan)], districtCode),
+    liquefaction: rasterize([], liquefactionLevel),
+    flood: rasterize([], floodLevel),
+    slope: rasterize(
+      [
+        feature(polygon(box(0, 0, 200, 100)), { level: SLOPE_SOURCES.landslide }),
+        feature(polygon(box(0, 0, 30, 100)), { level: SLOPE_SOURCES['debris-flow'] }),
+      ],
+      ({ level }) => Number(level),
+    ),
+  });
+  assert.deepEqual([...cells.slope.slice(ROW * GRID_COLS + COL, ROW * GRID_COLS + COL + 3)], [3, 1, 0]);
 });
 
 test('on the coast only land counts towards the share, and nothing leaks outside the cities', () => {

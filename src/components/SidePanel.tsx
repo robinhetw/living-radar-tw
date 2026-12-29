@@ -13,6 +13,8 @@ import ScoreValue from './ScoreValue';
 type Props = {
   points: Record<PointId, LatLng>;
   names: Record<PointId, string>;
+  /** 名稱只來自連結，未經查證。 */
+  linked: Record<PointId, boolean>;
   states: Record<PointId, PointState>;
   engineFailed: boolean;
   activePoint: PointId;
@@ -107,6 +109,7 @@ export default function SidePanel(props: Props) {
             point={activePoint}
             position={points[activePoint]}
             name={names[activePoint]}
+            isLinkedName={props.linked[activePoint]}
             state={states[activePoint]}
             isSaved={findSaved(props.saved, points[activePoint]) !== undefined}
             onSave={props.onSave}

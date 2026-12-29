@@ -9,7 +9,10 @@ nwr/amenity=fuel,place_of_worship,marketplace,food_court
 nwr/amenity=crematorium,funeral_hall,mortuary,grave_yard
 nwr/landuse=cemetery
 nwr/building=columbarium,crematorium
-nwr/power=substation
+nwr/power=substation,tower
+nwr/amenity=recycling
+nwr/shop=scrap_yard
+nwr/industrial=scrap_yard
 
 # 人潮：夜生活與商場。標成餐廳或唱片行的 KTV 要靠名稱找。
 nwr/amenity=bar,pub,biergarten,nightclub,karaoke_box,stripclub,hookah_lounge

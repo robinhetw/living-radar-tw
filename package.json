@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/size.ts",
-    "data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/data/build.ts",
+    "scores": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/scoring/report.ts",
+    "data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/data/build.ts && npm run ranking",
+    "ranking": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/scoring/ranking.ts",
     "data:check": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/data/check.ts"
   },
   "dependencies": {

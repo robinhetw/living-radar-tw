@@ -13,12 +13,12 @@ test('every axis is scored from the nearby facilities', () => {
   assert.ok(Math.abs(evaluation.inputs.transit.railM! - 90) < 0.01);
   assert.equal(evaluation.inputs.transit.busStops, 2);
   assert.deepEqual(evaluation.scores, {
-    transit: 60, // 50 + 30 × 2/10 + 20 × 1/5
-    shopping: 17, // 55/4 + 45/15
-    air: 85,
-    quiet: 80, // 100 − 30 × (150 − 90) / 120 − 30 × 1/6
+    transit: 57, // 50 + 30 × grow(2, 25) + 20 × grow(1, 20)
+    shopping: 12, // 40/4 + 35/15
+    air: 69, // 12 與 15 依 1/2000² 與 1/9000² 加權，約 12.14
+    quiet: 76, // 100 − 30 × (200 − 90) / 170 − 30 × 1/6
     nuisance: 97, // 15 × (500 − 400) / 450
-    disaster: 55, // 100 − 20 − 25
+    disaster: 68, // 100 − 25 − 0.3 × 25
   });
   assert.equal(detail?.district.name, '中正區');
 });
@@ -37,9 +37,9 @@ test('a failed source blanks only the axes that depend on it', () => {
   const { evaluation, detail } = failing(CENTER, ['hazard'], true);
   assert.ok(evaluation.status === 'ok');
   assert.deepEqual(evaluation.scores, {
-    transit: 60,
+    transit: 57,
     shopping: null,
-    air: 85,
+    air: 69,
     quiet: null,
     nuisance: null,
     disaster: null,
@@ -91,17 +91,19 @@ test('only the road that costs the most is listed, at its nearest position', () 
   const [road, market, venue] = detail.quiet.groups;
   assert.equal(road?.total, 1);
   assert.equal(road.items[0]?.name, '次要幹道');
-  assert.ok(Math.abs(road.penalty! - 15) < 0.01);
+  assert.ok(Math.abs(road.penalty! - (30 * 110) / 170) < 0.01);
   assert.ok(nearestDistanceM(road.items[0], offsetM(CENTER, 90, 0)) < 0.01);
   assert.deepEqual([market?.total, market?.penalty], [0, 0]);
   assert.deepEqual([venue?.total, venue?.penalty], [1, 5], 'venues count within their own radius only');
 });
 
-test('air uses the nearest station and carries its long-term average', () => {
+test('air lists the nearest station, and the current AQI of the nearest one that has it', () => {
   const { detail } = evaluate(CENTER, [], true);
   assert.ok(detail?.air.status === 'ok');
   assert.equal(detail.air.station.name, '近的測站');
-  assert.equal(detail.air.pm25?.avg12, 12);
+  assert.equal(detail.air.pm25.avg12, 12);
+  assert.deepEqual(detail.air.range, [12, 15]);
+  assert.deepEqual(detail.air.current, { stationName: '遠的測站', aqi: 100, ageHours: 1, stale: false });
 });
 
 test('unpublished rent stays null, and a rent file that failed to load is null as a whole', () => {
@@ -121,5 +123,5 @@ test('works when no point file could be loaded', () => {
   const { evaluation } = empty(CENTER, [], true);
   assert.ok(evaluation.status === 'ok');
   assert.equal(evaluation.scores.transit, null);
-  assert.equal(evaluation.scores.disaster, 55);
+  assert.equal(evaluation.scores.disaster, 68);
 });

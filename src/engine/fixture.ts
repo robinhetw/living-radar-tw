@@ -26,7 +26,7 @@ export function createFixture(): Dataset {
   const near = add('airStation', '近的測站', 2000, 0) - 1;
   const far = add('airStation', '遠的測站', 9000, 0) - 1;
   const grid = new Uint16Array(GRID_ROWS * GRID_COLS).fill(
-    encodeCell({ district: 5, liquefaction: 2, flood: 1 }),
+    encodeCell({ district: 5, liquefaction: 2, flood: 1, slope: 0 }),
   );
   return {
     facilities,
@@ -34,17 +34,18 @@ export function createFixture(): Dataset {
     roads: [
       { road: 'expressway', line: [offsetM(CENTER, 280, -900), offsetM(CENTER, 280, 900)] },
       { road: 'secondary', line: [offsetM(CENTER, 90, -900), offsetM(CENTER, 90, 900)] },
-      { road: 'primary', line: [offsetM(CENTER, 250, -900), offsetM(CENTER, 250, 900)] },
+      { road: 'primary', line: [offsetM(CENTER, 350, -900), offsetM(CENTER, 350, 900)] },
     ],
     airStations: new Map([
-      [near, { aqi: 50, ageHours: 1, pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 } }],
-      [far, { aqi: 100, ageHours: 1, pm25: null }],
+      [near, { pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 }, current: null }],
+      [far, { pm25: { avg12: 15, months12: 12, avg36: 15, months36: 35 }, current: { aqi: 100, ageHours: 1 } }],
     ]),
     grid,
     rents: Array.from({ length: 41 }, () => ({
       wholeUnit: { percentiles: [1, 2, 3], count: 40 },
       studio: null,
     })),
+    ranking: null,
     failedSources: [],
   };
 }

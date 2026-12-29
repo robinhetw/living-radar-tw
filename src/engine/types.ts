@@ -2,7 +2,8 @@ import type { AxisId, PointId } from '../config/axes.ts';
 import type { District } from '../config/districts.ts';
 import type { QUIET } from '../config/scoring.ts';
 import type { LatLng } from '../lib/geo.ts';
-import type { Level } from '../lib/grid.ts';
+import type { Cell } from '../lib/grid.ts';
+import type { Rank } from '../lib/rank.ts';
 import type { RentRecord } from '../lib/rent.ts';
 import type { Score } from '../lib/score.ts';
 
@@ -12,14 +13,18 @@ export const KINDS = [
   'youbike',
   'supermarket',
   'convenience',
+  'market',
   'mainRoad',
   'nightMarket',
   'venue',
   'temple',
   'incinerator',
+  'landfill',
   'funeral',
   'substation',
   'gasStation',
+  'powerTower',
+  'recycling',
   'airStation',
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -34,14 +39,18 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   youbike: 'youbike',
   supermarket: 'osm',
   convenience: 'osm',
+  market: 'osm',
   mainRoad: 'osm',
   nightMarket: 'osm',
   venue: 'osm',
   temple: 'osm',
   incinerator: 'incinerator',
+  landfill: 'osm',
   funeral: 'osm',
   substation: 'osm',
   gasStation: 'osm',
+  powerTower: 'osm',
+  recycling: 'osm',
   airStation: 'air',
 };
 
@@ -55,14 +64,18 @@ export const OSM_KINDS = [
   'gasStation',
   'substation',
   'funeral',
+  'landfill',
+  'market',
+  'powerTower',
+  'recycling',
 ] as const satisfies readonly Kind[];
 
 /** 明細依軸分組；同一軸內依此順序顯示。 */
 export const AXIS_KINDS = {
   transit: ['rail', 'bus', 'youbike'],
-  shopping: ['supermarket', 'convenience'],
+  shopping: ['supermarket', 'convenience', 'market', 'nightMarket'],
   quiet: ['mainRoad', 'nightMarket', 'venue', 'temple'],
-  nuisance: ['incinerator', 'funeral', 'substation', 'gasStation'],
+  nuisance: ['incinerator', 'landfill', 'funeral', 'substation', 'gasStation', 'powerTower', 'recycling'],
 } as const satisfies Partial<Record<AxisId, readonly Kind[]>>;
 export type FacilityAxis = keyof typeof AXIS_KINDS;
 
@@ -94,10 +107,9 @@ export interface Pm25History {
 }
 
 export interface AirStation {
-  aqi: number;
-  ageHours: number;
-  /** 只供參考，不計分；沒有資料時為 null。 */
-  pm25: Pm25History | null;
+  pm25: Pm25History;
+  /** 只供參考，不計分；沒有讀值時為 null。 */
+  current: { aqi: number; ageHours: number } | null;
 }
 
 export type NearbyItem = Facility & { distanceM: number };
@@ -115,9 +127,21 @@ export type FacilityDetail = { status: 'missing' } | { status: 'empty' } | { sta
 
 export type AirDetail =
   | { status: 'missing' }
-  | ({ status: 'ok'; station: NearbyItem; far: boolean; stale: boolean } & AirStation);
+  | {
+      status: 'ok';
+      /** 最近的測站與它的長期平均。 */
+      station: NearbyItem;
+      pm25: Pm25History;
+      far: boolean;
+      /** 各站近 12 個月平均的最低與最高。 */
+      range: [min: number, max: number];
+      /** 最近一個有讀值、而且沒有過期的測站；都沒有時為 null。 */
+      current: { stationName: string; aqi: number; ageHours: number; stale: boolean } | null;
+    };
 
-export type HazardDetail = { status: 'missing' } | { status: 'ok'; liquefaction: Level; flood: Level };
+/** 所選位置所在方格的災害等級，意義見 src/lib/grid.ts。 */
+export type HazardLevels = Pick<Cell, 'liquefaction' | 'flood' | 'slope'>;
+export type HazardDetail = { status: 'missing' } | ({ status: 'ok' } & HazardLevels);
 
 export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
   air: AirDetail;
@@ -128,12 +152,20 @@ export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
 };
 
 export type Scores = Record<AxisId, Score>;
+/** null 為沒有分數，或排名資料沒有載入。 */
+export type Ranks = Record<AxisId, Rank | null>;
 
 /** 計分的輸入，隨分數一起回傳供評分原因使用。null 為缺漏，距離 Infinity 為範圍內沒有。 */
 export interface AxisInputs {
   transit: { railM: number | null; busStops: number | null; youbikeStations: number | null };
-  shopping: { supermarkets: number | null; convenienceStores: number | null };
-  air: (AirStation & { stationM: number }) | null;
+  shopping: {
+    supermarkets: number | null;
+    convenienceStores: number | null;
+    marketM: number | null;
+    nightMarketM: number | null;
+  };
+  /** pm25 為各站近 12 個月平均依距離加權的結果。 */
+  air: { pm25: number; stationM: number } | null;
   quiet: {
     /** 各等級道路的最近距離。 */
     roads: Record<RoadClass, number> | null;
@@ -143,10 +175,10 @@ export interface AxisInputs {
     templeM: number | null;
   };
   nuisance: Record<(typeof AXIS_KINDS)['nuisance'][number], number | null>;
-  disaster: { liquefaction: Level; flood: Level } | null;
+  disaster: HazardLevels | null;
 }
 
-export type Evaluation = { status: 'outside' } | { status: 'ok'; scores: Scores; inputs: AxisInputs };
+export type Evaluation = { status: 'outside' } | { status: 'ok'; scores: Scores; ranks: Ranks; inputs: AxisInputs };
 
 export interface Query {
   type: 'query';

@@ -6,13 +6,17 @@
  * - 距離為 Infinity：來源正常，但搜尋範圍內沒有這類設施。
  */
 import { AIR, DISASTER, NUISANCE, QUIET, SHOPPING, TRANSIT } from '../config/scoring.ts';
-import type { AxisInputs, RoadClass, Scores } from '../engine/types.ts';
-import type { Level } from './grid.ts';
+import type { AxisInputs, HazardLevels, RoadClass, Scores } from '../engine/types.ts';
 
 export type Score = number | null;
 
 export function saturate(n: number, cap: number): number {
   return Math.min(n / cap, 1);
+}
+
+/** 邊際遞減：越多越好，但每多一個增加的分數越來越少。 */
+export function grow(n: number, cap: number): number {
+  return Math.min((1 - Math.exp((-2 * n) / cap)) / (1 - Math.exp(-2)), 1);
 }
 
 export function decay(d: number, full: number, zero: number): number {
@@ -43,32 +47,42 @@ export function scoreTransit(input: {
   if (railM === null || busStops === null || youbikeStations === null) return null;
   return finish(
     TRANSIT.rail.points * falloff(railM, TRANSIT.rail) +
-      TRANSIT.bus.points * saturate(busStops, TRANSIT.bus.cap) +
-      TRANSIT.youbike.points * saturate(youbikeStations, TRANSIT.youbike.cap),
+      TRANSIT.bus.points * grow(busStops, TRANSIT.bus.cap) +
+      TRANSIT.youbike.points * grow(youbikeStations, TRANSIT.youbike.cap),
   );
 }
 
-export function scoreShopping(input: {
-  supermarkets: number | null;
-  convenienceStores: number | null;
-}): Score {
-  const { supermarkets, convenienceStores } = input;
-  if (supermarkets === null || convenienceStores === null) return null;
+export function scoreShopping(input: AxisInputs['shopping']): Score {
+  const { supermarkets, convenienceStores, marketM, nightMarketM } = input;
+  if (supermarkets === null || convenienceStores === null || marketM === null || nightMarketM === null) return null;
   return finish(
     SHOPPING.supermarket.points * saturate(supermarkets, SHOPPING.supermarket.cap) +
-      SHOPPING.convenience.points * saturate(convenienceStores, SHOPPING.convenience.cap),
+      SHOPPING.convenience.points * saturate(convenienceStores, SHOPPING.convenience.cap) +
+      Math.max(
+        SHOPPING.market.points * falloff(marketM, SHOPPING.market),
+        SHOPPING.nightMarket.points * falloff(nightMarketM, SHOPPING.nightMarket),
+      ),
   );
 }
 
-export function scoreAir(reading: { aqi: number; ageHours: number } | null): Score {
-  if (reading === null || reading.ageHours > AIR.expireAfterHours) return null;
-  const { aqi } = reading;
-  if (!Number.isFinite(aqi) || aqi < 0) return null;
-  let previous: { aqi: number; score: number } = AIR.breakpoints[0];
+/** 各測站的 PM2.5 平均依距離加權；沒有測站時為 null。 */
+export function weightedPm25(stations: readonly { distanceM: number; pm25: number }[]): number | null {
+  let [sum, weights] = [0, 0];
+  for (const { distanceM, pm25 } of stations) {
+    const weight = 1 / Math.max(distanceM, AIR.idw.minDistanceM) ** AIR.idw.power;
+    sum += weight * pm25;
+    weights += weight;
+  }
+  return weights === 0 ? null : sum / weights;
+}
+
+export function scoreAir(pm25: number | null): Score {
+  if (pm25 === null || !Number.isFinite(pm25) || pm25 < 0) return null;
+  let previous: { pm25: number; score: number } = AIR.breakpoints[0];
   for (const point of AIR.breakpoints) {
-    if (aqi <= point.aqi) {
-      const span = point.aqi - previous.aqi;
-      const ratio = span === 0 ? 0 : (aqi - previous.aqi) / span;
+    if (pm25 <= point.pm25) {
+      const span = point.pm25 - previous.pm25;
+      const ratio = span === 0 ? 0 : (pm25 - previous.pm25) / span;
       return finish(previous.score + ratio * (point.score - previous.score));
     }
     previous = point;
@@ -122,20 +136,23 @@ export function scoreNuisance(input: Record<keyof typeof NUISANCE, number | null
   return finish(raw);
 }
 
-export function scoreDisaster(levels: { liquefaction: Level; flood: Level } | null): Score {
+export function scoreDisaster(levels: HazardLevels | null): Score {
   if (levels === null) return null;
-  return finish(
-    100 -
-      DISASTER.liquefactionPenalty[levels.liquefaction] -
-      DISASTER.floodPenalty[levels.flood],
-  );
+  const penalties: number[] = [
+    DISASTER.floodPenalty[levels.flood],
+    DISASTER.slopePenalty[levels.slope],
+    DISASTER.liquefactionPenalty[levels.liquefaction],
+  ];
+  const worst = Math.max(...penalties);
+  const others = penalties.reduce((sum, p) => sum + p, 0) - worst;
+  return finish(100 - worst - DISASTER.otherShare * others);
 }
 
 export function scoreInputs(inputs: AxisInputs): Scores {
   return {
     transit: scoreTransit(inputs.transit),
     shopping: scoreShopping(inputs.shopping),
-    air: scoreAir(inputs.air),
+    air: scoreAir(inputs.air?.pm25 ?? null),
     quiet: scoreQuiet(inputs.quiet),
     nuisance: scoreNuisance(inputs.nuisance),
     disaster: scoreDisaster(inputs.disaster),

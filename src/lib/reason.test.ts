@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AXES, type AxisId } from '../config/axes.ts';
-import { AIR } from '../config/scoring.ts';
 import { PENDING_AXES } from '../config/sources.ts';
 import { createEvaluator } from '../engine/evaluate.ts';
 import { CENTER, createFixture } from '../engine/fixture.ts';
@@ -12,16 +11,16 @@ import { scoreInputs } from './score.ts';
 const FAR = Infinity;
 const base: AxisInputs = {
   transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
-  shopping: { supermarkets: 3, convenienceStores: 8 },
-  air: { aqi: 45, ageHours: 2, stationM: 2345, pm25: null },
+  shopping: { supermarkets: 3, convenienceStores: 8, marketM: 295, nightMarketM: 132 },
+  air: { pm25: 10.94, stationM: 2345 },
   quiet: {
     roads: { expressway: FAR, primary: FAR, secondary: FAR },
     nightMarketM: FAR,
     venues: 0,
     templeM: FAR,
   },
-  nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
-  disaster: { flood: 0, liquefaction: 2 },
+  nuisance: { incinerator: FAR, landfill: FAR, funeral: FAR, substation: FAR, gasStation: FAR, powerTower: FAR, recycling: FAR },
+  disaster: { flood: 0, liquefaction: 2, slope: 0 },
 };
 
 /** 尚未接入的軸用另一句說明；接入後會自動改為比對一般的缺漏說明。 */
@@ -49,22 +48,18 @@ test('交通：有設施、部分沒有、完全沒有', () => {
 });
 
 test('採買：有與沒有', () => {
-  assert.equal(reason('shopping'), '500 公尺內有 3 間超市、8 間便利商店');
+  assert.equal(reason('shopping'), '500 公尺內有 3 間超市、8 間便利商店；最近的傳統市場 295 公尺、夜市 132 公尺');
   assert.equal(
-    reason('shopping', { supermarkets: 0, convenienceStores: 0 }),
-    '500 公尺內沒有超市與便利商店',
+    reason('shopping', { supermarkets: 0, convenienceStores: 0, marketM: FAR, nightMarketM: FAR }),
+    '500 公尺內沒有超市與便利商店；沒有傳統市場或夜市',
   );
 });
 
-test('空氣：正常、較遠且較舊、過期、缺漏', () => {
-  assert.equal(reason('air'), '最近測站（2.3 公里）2 小時前的 AQI 為 45');
+test('空氣：正常、較遠、缺漏', () => {
+  assert.equal(reason('air'), '近 12 個月 PM2.5 平均約 10.9 μg/m³，最近測站 2.3 公里');
   assert.equal(
-    reason('air', { aqi: 45, ageHours: 12, stationM: 15_000, pm25: null }),
-    '最近測站（15.0 公里）12 小時前的 AQI 為 45，測站較遠，僅供參考，資料較舊',
-  );
-  assert.equal(
-    reason('air', { aqi: 45, ageHours: AIR.expireAfterHours + 1, stationM: 500, pm25: null }),
-    '最近測站的資料已超過 24 小時，此軸不計分',
+    reason('air', { pm25: 12, stationM: 15_000 }),
+    '近 12 個月 PM2.5 平均約 12.0 μg/m³，最近測站 15.0 公里，測站較遠，僅供參考',
   );
   assert.equal(reason('air', null), missing('air'));
 });
@@ -87,8 +82,8 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
   );
   // 扣分合計捨入後為 0：說法要與明細的「扣不到 1 分」一致。
   assert.equal(
-    reason('quiet', { ...base.quiet, roads: { expressway: FAR, primary: 198, secondary: FAR } }),
-    '主要幹道（約 200 公尺）影響很小，扣不到 1 分',
+    reason('quiet', { ...base.quiet, roads: { expressway: FAR, primary: 298, secondary: FAR } }),
+    '主要幹道（約 300 公尺）影響很小，扣不到 1 分',
   );
   assert.equal(reason('nuisance'), '500 公尺內沒有會扣分的嫌惡設施');
   assert.equal(
@@ -108,23 +103,24 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
 
 test('災害：未列入液化分級時照實說明，任何等級都不寫「安全」', () => {
   assert.equal(
-    reason('disaster', { flood: 0, liquefaction: 0 }),
+    reason('disaster', { flood: 0, liquefaction: 0, slope: 0 }),
     '淹水模擬深度未達 0.3m；未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）',
   );
   assert.equal(
-    reason('disaster', { flood: 1, liquefaction: 3 }),
+    reason('disaster', { flood: 1, liquefaction: 3, slope: 0 }),
     '淹水模擬深度 0.3–0.5m；土壤液化高潛勢',
   );
+  assert.match(reason('disaster', { flood: 0, liquefaction: 0, slope: 3 }), /；位於土石流影響範圍$/);
   for (const flood of [0, 1, 2, 3] as const) {
     for (const liquefaction of [0, 1, 2, 3] as const) {
-      assert.doesNotMatch(reason('disaster', { flood, liquefaction }), /安全/);
+      assert.doesNotMatch(reason('disaster', { flood, liquefaction, slope: flood }), /安全/);
     }
   }
 });
 
 test('任一來源缺漏時整軸都說明不計分', () => {
   assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing('transit'));
-  assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing('shopping'));
+  assert.equal(reason('shopping', { ...base.shopping, supermarkets: null }), missing('shopping'));
   assert.equal(reason('quiet', { ...base.quiet, roads: null }), missing('quiet'));
   assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing('nuisance'));
   assert.equal(reason('disaster', null), missing('disaster'));

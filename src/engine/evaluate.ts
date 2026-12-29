@@ -1,8 +1,10 @@
 import Flatbush from 'flatbush';
+import { AXES } from '../config/axes.ts';
 import { districtByCode, type District } from '../config/districts.ts';
 import { ROAD_NAMES } from '../config/labels.ts';
 import {
   AIR,
+  KIND_RADIUS_M,
   METERS_PER_DEG_LAT,
   METERS_PER_DEG_LNG,
   QUIET,
@@ -11,12 +13,14 @@ import {
 } from '../config/scoring.ts';
 import { distanceM, nearestOnLine, type LatLng } from '../lib/geo.ts';
 import { cellIndex, decodeCell } from '../lib/grid.ts';
-import { quietPenalties, scoreInputs } from '../lib/score.ts';
+import { rankOf } from '../lib/rank.ts';
+import { quietPenalties, scoreInputs, weightedPm25 } from '../lib/score.ts';
 import type { Dataset } from './load.ts';
 import {
   AXIS_KINDS,
   KIND_SOURCE,
   type AirDetail,
+  type AirStation,
   type AxisInputs,
   type Evaluation,
   type FacilityAxis,
@@ -24,6 +28,7 @@ import {
   type Kind,
   type NearbyItem,
   type PointDetail,
+  type Ranks,
   type RoadClass,
   type SourceId,
 } from './types.ts';
@@ -32,9 +37,6 @@ const ITEMS_PER_KIND = 5;
 
 /** 以名稱去重的類別：公車去返程站牌同名；共構車站的各系統同名。 */
 const DEDUPE_BY_NAME = new Set<Kind>(['bus', 'rail']);
-
-/** 不使用 SCAN_RADIUS_M 的類別。 */
-const RADIUS_M: Partial<Record<Kind, number>> = { rail: RAIL_SEARCH_RADIUS_M, venue: QUIET.venue.radiusM };
 
 const ROAD_CLASSES = Object.keys(QUIET.roads) as RoadClass[];
 const ROAD_REACH_M = Math.max(...ROAD_CLASSES.map((road) => QUIET.roads[road].zeroAtM));
@@ -52,7 +54,7 @@ export function districtAt(grid: Uint16Array, position: LatLng): District | null
 }
 
 export function createEvaluator(dataset: Dataset): Evaluate {
-  const { facilities, roads, airStations, grid, rents } = dataset;
+  const { facilities, roads, airStations, grid, rents, ranking } = dataset;
   // 索引用公尺座標，neighbors 的距離才會與 distanceM 一致。
   /** 索引內的每一點；大型設施有多個取樣點，都指向同一筆設施。 */
   const samples = facilities.flatMap((facility) =>
@@ -106,15 +108,18 @@ export function createEvaluator(dataset: Dataset): Evaluate {
     return nearest;
   }
 
-  function nearestStation(p: LatLng): NearbyItem | undefined {
-    return stations.map((s) => ({ ...s, distanceM: distanceM(p, s) })).sort((a, b) => a.distanceM - b.distanceM)[0];
+  /** 所有測站，由近到遠。 */
+  function stationsFrom(p: LatLng): (NearbyItem & { reading: AirStation })[] {
+    return stations
+      .map((s) => ({ ...s, distanceM: distanceM(p, s), reading: airStations.get(s.id)! }))
+      .sort((a, b) => a.distanceM - b.distanceM);
   }
 
   /** 半徑內的設施依類別分組，每組由近到遠。 */
   function findNearby(p: LatLng): Map<Kind, NearbyItem[]> {
     const groups = new Map<Kind, NearbyItem[]>();
     for (const item of neighbors(p, RAIL_SEARCH_RADIUS_M)) {
-      if (item.distanceM > (RADIUS_M[item.kind] ?? SCAN_RADIUS_M)) continue;
+      if (item.distanceM > (KIND_RADIUS_M[item.kind] ?? SCAN_RADIUS_M)) continue;
       const group = groups.get(item.kind);
       if (!group) groups.set(item.kind, [item]);
       else if (!DEDUPE_BY_NAME.has(item.kind) || !group.some((g) => g.name === item.name)) {
@@ -126,7 +131,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
 
   return (position, failedSources, withDetail) => {
     const cell = cellIndex(position);
-    const { district: code, liquefaction, flood } = decodeCell(cell === null ? 0 : grid[cell]!);
+    const { district: code, ...levels } = decodeCell(cell === null ? 0 : grid[cell]!);
     const district = districtByCode(code);
     if (district === null) return { evaluation: { status: 'outside' }, detail: null };
 
@@ -138,9 +143,9 @@ export function createEvaluator(dataset: Dataset): Evaluate {
     const nearestM = (kind: Kind) =>
       isMissing(kind) ? null : (nearby.get(kind)?.[0]?.distanceM ?? Infinity);
 
-    const station = failed.has('air') ? undefined : nearestStation(position);
-    const reading = (station && airStations.get(station.id)) ?? null;
-    const hazard = failed.has('hazard') ? null : { liquefaction, flood };
+    const nearStations = failed.has('air') ? [] : stationsFrom(position);
+    const pm25 = weightedPm25(nearStations.map((s) => ({ distanceM: s.distanceM, pm25: s.reading.pm25.avg12 })));
+    const hazard = failed.has('hazard') ? null : levels;
 
     const inputs: AxisInputs = {
       transit: {
@@ -151,8 +156,10 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       shopping: {
         supermarkets: count('supermarket'),
         convenienceStores: count('convenience'),
+        marketM: nearestM('market'),
+        nightMarketM: nearestM('nightMarket'),
       },
-      air: station && reading ? { ...reading, stationM: station.distanceM } : null,
+      air: pm25 === null ? null : { pm25, stationM: nearStations[0]!.distanceM },
       quiet: {
         roads: isMissing('mainRoad')
           ? null
@@ -165,14 +172,20 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       },
       nuisance: {
         incinerator: nearestM('incinerator'),
+        landfill: nearestM('landfill'),
         funeral: nearestM('funeral'),
         substation: nearestM('substation'),
         gasStation: nearestM('gasStation'),
+        powerTower: nearestM('powerTower'),
+        recycling: nearestM('recycling'),
       },
       disaster: hazard,
     };
     const scores = scoreInputs(inputs);
-    const evaluation: Evaluation = { status: 'ok', scores, inputs };
+    const ranks = Object.fromEntries(
+      AXES.map(({ id }) => [id, rankOf(ranking?.[id] ?? [], scores[id])]),
+    ) as Ranks;
+    const evaluation: Evaluation = { status: 'ok', scores, ranks, inputs };
     if (!withDetail) return { evaluation, detail: null };
 
     const quiet = quietPenalties(inputs.quiet);
@@ -198,16 +211,27 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       };
     }
 
-    const air: AirDetail =
-      scores.air === null || !station || !reading
-        ? { status: 'missing' }
-        : {
-            status: 'ok',
-            station,
-            ...reading,
-            far: station.distanceM > AIR.farStationM,
-            stale: reading.ageHours > AIR.staleAfterHours,
-          };
+    function airDetail(): AirDetail {
+      const [nearest] = nearStations;
+      if (!nearest) return { status: 'missing' };
+      const { reading, ...station } = nearest;
+      const averages = nearStations.map((s) => s.reading.pm25.avg12);
+      const withAqi = nearStations.find((s) => s.reading.current && s.reading.current.ageHours <= AIR.expireAfterHours);
+      return {
+        status: 'ok',
+        station,
+        pm25: reading.pm25,
+        far: station.distanceM > AIR.farStationM,
+        range: [Math.min(...averages), Math.max(...averages)],
+        current: withAqi
+          ? {
+              stationName: withAqi.name,
+              ...withAqi.reading.current!,
+              stale: withAqi.reading.current!.ageHours > AIR.staleAfterHours,
+            }
+          : null,
+      };
+    }
 
     return {
       evaluation,
@@ -216,7 +240,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
         shopping: facilityDetail('shopping'),
         quiet: facilityDetail('quiet'),
         nuisance: facilityDetail('nuisance'),
-        air,
+        air: airDetail(),
         disaster: hazard ? { status: 'ok', ...hazard } : { status: 'missing' },
         district,
         rent: rents?.[code - 1] ?? null,

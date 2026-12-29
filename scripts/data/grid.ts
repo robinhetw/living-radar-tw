@@ -1,4 +1,4 @@
-/** 行政區、液化、淹水轉成 100m 網格。 */
+/** 行政區、液化、淹水、坡地災害轉成 100m 網格。 */
 import { DISTRICTS } from '../../src/config/districts.ts';
 import { GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import { normalizeTai } from '../../src/lib/rent.ts';
@@ -41,6 +41,9 @@ export function floodLevel({ depth }: Record<string, unknown>): number {
   return level;
 }
 
+/** 坡地災害的來源圖資，依嚴重程度由低到高；重疊時取較高者。數字的意義見 src/lib/grid.ts。 */
+export const SLOPE_SOURCES = { landslide: 1, 'large-landslide': 2, 'debris-flow': 3 } as const;
+
 /** 每 10m 一個取樣點的細網格。 */
 export function rasterize(
   features: readonly Feature[],
@@ -58,7 +61,10 @@ export interface GridLayers {
   district: Uint8Array;
   liquefaction: Uint8Array;
   flood: Uint8Array;
+  slope: Uint8Array;
 }
+
+const HAZARD_LAYERS = ['liquefaction', 'flood', 'slope'] as const;
 
 export function buildGrid(fine: GridLayers): GridLayers {
   const length = GRID_ROWS * GRID_COLS;
@@ -66,14 +72,14 @@ export function buildGrid(fine: GridLayers): GridLayers {
     district: new Uint8Array(length),
     liquefaction: new Uint8Array(length),
     flood: new Uint8Array(length),
+    slope: new Uint8Array(length),
   };
   const districts = new Uint8Array(DISTRICTS.length + 1);
-  const hazards = { liquefaction: new Uint8Array(4), flood: new Uint8Array(4) };
+  const hazards = { liquefaction: new Uint8Array(4), flood: new Uint8Array(4), slope: new Uint8Array(4) };
 
   for (let cell = 0; cell < length; cell++) {
     districts.fill(0);
-    hazards.liquefaction.fill(0);
-    hazards.flood.fill(0);
+    for (const layer of HAZARD_LAYERS) hazards[layer].fill(0);
     const origin = Math.floor(cell / GRID_COLS) * SUB * FINE_COLS + (cell % GRID_COLS) * SUB;
     for (let i = 0; i < SUB * SUB; i++) {
       const at = origin + Math.floor(i / SUB) * FINE_COLS + (i % SUB);
@@ -81,14 +87,13 @@ export function buildGrid(fine: GridLayers): GridLayers {
       districts[district]!++;
       // 海面與外縣市不算進災害的面積比例。
       if (district === 0) continue;
-      hazards.liquefaction[fine.liquefaction[at]!]!++;
-      hazards.flood[fine.flood[at]!]!++;
+      for (const layer of HAZARD_LAYERS) hazards[layer][fine[layer][at]!]!++;
     }
     const inside = SUB * SUB - districts[0]!;
     if (inside < SUB * SUB * DISTRICT_SHARE) continue;
     districts[0] = 0;
     cells.district[cell] = districts.indexOf(Math.max(...districts));
-    for (const layer of ['liquefaction', 'flood'] as const) {
+    for (const layer of HAZARD_LAYERS) {
       let covered = 0;
       for (let level = 3; level > 0; level--) {
         covered += hazards[layer][level]!;

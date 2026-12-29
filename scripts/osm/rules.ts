@@ -2,6 +2,7 @@
  * OSM 標籤 → 本站設施類別。規則依 2026-12 雙北 bbox 內的實際標註情形訂定，各段註明已知弱點。
  * 高架道路要看相鄰路段，見 roads.ts。
  */
+import { isMislabelled } from '../../src/config/places.ts';
 
 export type Tags = Readonly<Record<string, string | undefined>>;
 
@@ -15,6 +16,9 @@ export const PLACE_KINDS = [
   'funeral',
   'nightlife',
   'mall',
+  'market',
+  'recycling',
+  'powerTower',
 ] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export type OsmKind = PlaceKind | 'elevatedRoad' | 'mainRoad';
@@ -38,17 +42,16 @@ const isGone = (tags: Tags) =>
 // ---- 採買
 //
 // - shop=convenience 約 8% 是「蝦皮店到店」取貨點，不賣日用品，必須排除。
-// - 部分美廉社、家樂福超市被標成 convenience，依品牌改列超市；寶雅、小北百貨是生活百貨，不算超市。
+// - 部分美廉社、家樂福超市被標成 convenience，依品牌改列超市；特力屋、寶雅等非食品賣場不算超市，清單見 src/config/places.ts。
 // - shop=wholesale 只收量販店，其餘多為批發商行。
 // - 弱點：雜貨店也算便利商店；里仁等小型有機商店也算超市。
 const PARCEL_OR_SPECIALTY = /蝦皮|店到店|智取|義美|台鹽|臺鹽/;
 const SUPERMARKET_CHAIN = /全聯|美廉社|家樂福|愛買|大全聯/;
 const HYPERMARKET = /好市多|costco|家樂福|大潤發|愛買|大全聯|全聯/i;
-const GENERAL_STORE = /寶雅|小北百貨/;
 
 function shopKind(tags: Tags): PlaceKind | null {
   const label = `${tags.brand ?? ''} ${tags.name ?? ''}`;
-  if (tags.shop === 'supermarket') return GENERAL_STORE.test(label) ? null : 'supermarket';
+  if (tags.shop === 'supermarket') return isMislabelled('supermarket', label) ? null : 'supermarket';
   if (tags.shop === 'wholesale') return HYPERMARKET.test(label) ? 'supermarket' : null;
   if (tags.shop !== 'convenience' || PARCEL_OR_SPECIALTY.test(label)) return null;
   return SUPERMARKET_CHAIN.test(label) ? 'supermarket' : 'convenience';
@@ -73,6 +76,33 @@ function nightMarketName(tags: Tags): string | null {
   if (!isPlace || tags.public_transport !== undefined || tags.highway === 'bus_stop') return null;
   const names = [tags.name, tags.alt_name, tags.official_name, tags['name:zh']].flatMap((name) => name?.split(';') ?? []);
   return names.find((name) => name.includes('夜市') && !NIGHT_MARKET_ANNEX.test(name)) ?? null;
+}
+
+// ---- 傳統市場
+//
+// - amenity=marketplace 也被用在商場、市集、花市、批發市場與單一攤位，所以要求名稱像一般零售市場。
+// - 夜市先判斷；同時叫市場與夜市的（景美市場）算夜市。
+// - 弱點：沒有名稱的市場會漏掉；商場裡的市場與路邊攤販集中場算同一類。
+const MARKET_NAME = /市場|攤販(臨時)?集中場|攤集區|早市/;
+const NOT_MARKET = /批發|肉品|果菜|[魚漁]|家禽|花|玉|跳蚤|鐘錶|古董|舊市場|[（(]原|停車/;
+
+const isMarket = (tags: Tags) =>
+  tags.amenity === 'marketplace' && MARKET_NAME.test(tags.name ?? '') && !NOT_MARKET.test(tags.name ?? '');
+
+// ---- 回收場
+//
+// - amenity=recycling 有一半以上是路邊回收箱（recycling_type=container），只收標明為 centre，或名稱是回收場的。
+// - 不含學校、社區與舊衣回收，也不含名稱只寫垃圾場的（多為大樓或校園的垃圾間）。
+// - 弱點：民間回收場大多沒有畫在 OSM，新北市多於台北市，因此只適合小幅扣分，並註明資料可能不完整。
+const RECYCLING_NAME = /回收(場|廠|站|中心|分類場)/;
+const NOT_RECYCLING = /大學|[臺台]大|學校|國小|國中|高中|教室|校區|社區|園區|[衣箱]|垃圾|土石方|清運點/;
+
+function isRecycling(tags: Tags): boolean {
+  const name = tags.name ?? '';
+  if (NOT_RECYCLING.test(name) || /大學|學校|高級中等/.test(tags.operator ?? '')) return false;
+  if (tags.shop === 'scrap_yard' || tags.industrial === 'scrap_yard') return true;
+  if (tags.amenity !== 'recycling' || tags.recycling_type === 'container') return false;
+  return tags.recycling_type === 'centre' || RECYCLING_NAME.test(name);
 }
 
 // ---- 宮廟
@@ -166,7 +196,7 @@ const NIGHTLIFE_NAME = /KTV|Ktv|ktv|卡拉\s?(OK|Ok|ok)|夜店|舞廳|錢櫃|好
 function crowdKind(tags: Tags): PlaceKind | null {
   const [amenity, name] = [tags.amenity ?? '', tags.name ?? ''];
   // 里民活動中心的歌唱設備也標成 karaoke_box。
-  if (NIGHTLIFE.test(amenity)) return name.includes('活動中心') ? null : 'nightlife';
+  if (NIGHTLIFE.test(amenity)) return name.includes('活動中心') || isMislabelled('nightlife', name) ? null : 'nightlife';
   if ((MISTAGGED_NIGHTLIFE.test(amenity) || tags.shop === 'music') && NIGHTLIFE_NAME.test(name)) return 'nightlife';
   return isMall(tags) ? 'mall' : null;
 }
@@ -206,6 +236,10 @@ export function classify(tags: Tags): { kind: PlaceKind; name: string } | null {
     shopKind(tags) ??
     (tags.amenity === 'fuel' ? 'gasStation' : null) ??
     (tags.power === 'substation' && isSubstation(tags) ? 'substation' : null) ??
+    // 輸電鐵塔；電線桿是 power=pole，不列入。
+    (tags.power === 'tower' ? 'powerTower' : null) ??
+    (isMarket(tags) ? 'market' : null) ??
+    (isRecycling(tags) ? 'recycling' : null) ??
     (tags.amenity === 'place_of_worship' && isTemple(tags) ? 'temple' : null) ??
     (tags.amenity !== 'place_of_worship' && isFuneral(tags) ? 'funeral' : null) ??
     crowdKind(tags);
