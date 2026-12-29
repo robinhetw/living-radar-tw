@@ -84,7 +84,7 @@
 
 ## 5. 架構與效能
 
-- **體積**：首屏程式碼＋核心靜態資料 ≤ 600KB gzipped。
+- **體積**：首屏程式碼＋核心靜態資料（含延後載入的地圖與圖表）≤ 800KB gzipped。原訂 600KB，Stage 2 實測程式碼已達 596KB，經確認後放寬並保留 Recharts。
 - **底圖**：MapLibre GL JS＋OpenFreeMap，失敗時切換 Carto Positron；禁止 hotlink OSM 官方圖磚。
 - **距離**：北緯 25° 平面近似，不引入 Turf.js。
 - **點位**：壓縮陣列與 `flatbush` 索引在 Web Worker 內載入與查詢。
@@ -109,13 +109,13 @@
 
 ### 體積風險
 
-地圖、React 與圖表函式庫預估就會用掉預算的大半（粗估，尚未實測），公車站牌是最大的資料變數。因此 Stage 2 起每次建置都量測。超標時依序處理：Recharts 改自繪 SVG 雷達圖 → 壓縮點位編碼 → 非核心資料延後載入。
+Stage 2 實測程式碼約 596KB，剩約 200KB 給真實資料，公車站牌是最大的變數。每次建置都量測。超標時依序處理：壓縮點位編碼 → 非核心資料延後載入 → 再次確認是否更換圖表套件或調整上限。
 
 ## 6. 資安與隱私
 
 - 禁止 `VITE_` 前綴密鑰；上線前掃描 `dist/`。
 - 禁止 `setHTML`、`innerHTML`、`dangerouslySetInnerHTML`；OSM 名稱在建置期截斷至 40 字元並過濾控制字元。
-- URL 參數：總長 ≤ 120 字元、不可重複 key、嚴格小數正則、須在 bbox 內、`preset` 限白名單；異常時靜默退回台北車站。
+- URL 參數：總長 ≤ 512 字元、不可重複 key、嚴格小數正則、須在 bbox 內、`preset` 限白名單；異常時靜默退回台北車站。
 - CSP 以 `<meta>` 設定：含 `worker-src 'self' blob:; child-src 'self' blob:;`，外部 `connect-src` 僅限 OpenFreeMap／Carto，禁止 `unsafe-eval`。
 - `<meta>` CSP 不支援 `frame-ancestors`，GitHub Pages 上無法藉此防止被嵌入 iframe；改用 Cloudflare Pages 的 `_headers` 即可補上。
 - 國土測繪中心 WMTS 為選配圖層，不在現有 CSP 白名單內；若採用須另外核准加入。

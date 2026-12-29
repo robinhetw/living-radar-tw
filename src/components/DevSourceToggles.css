@@ -1,0 +1,13 @@
+.dev-sources {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+}
+
+.dev-sources label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--touch);
+  min-width: var(--touch);
+  margin-right: 12px;
+}

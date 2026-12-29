@@ -1,46 +1,134 @@
-import { AXES, NO_VALUE, type AxisId } from '../placeholder';
+import type { ReactNode } from 'react';
+import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
+import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
+import { RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
+import type {
+  AirDetail,
+  FacilityDetail,
+  HazardDetail,
+  NearbyItem,
+  PointDetail,
+} from '../engine/types';
+import { formatDistance } from '../lib/pointName';
 
-type AxisDetails = { rows: string[] } | { state: 'none' | 'clear' | 'missing'; text: string };
+type Selection = { selectedId: number | null; onSelect: (id: number | null) => void };
+type Props = Selection & { detail: PointDetail };
 
-const DETAILS: Record<AxisId, AxisDetails> = {
-  transit: { rows: ['最近軌道車站', '公車站牌', 'YouBike 站點'] },
-  shopping: { state: 'none', text: '周邊尚無設施' },
-  air: { state: 'missing', text: '資料缺漏' },
-  quiet: { rows: ['高架道路', '夜市', '宮廟'] },
-  nuisance: { state: 'clear', text: '500m 內無記錄，表現良好' },
-  disaster: { rows: ['淹水潛勢', '土壤液化潛勢'] },
-};
+function EmptyState({ kind, children }: { kind: 'none' | 'clear' | 'missing'; children: ReactNode }) {
+  return (
+    <p className={`empty-state is-${kind}`}>
+      <span aria-hidden="true">{{ none: '○', clear: '✓', missing: '!' }[kind]}</span>
+      <span>{children}</span>
+    </p>
+  );
+}
 
-const STATE_ICONS = { none: '○', clear: '✓', missing: '!' } as const;
+function ItemButton({ item, selectedId, onSelect }: Selection & { item: NearbyItem }) {
+  const selected = item.id === selectedId;
+  return (
+    <button
+      type="button"
+      className="detail-item"
+      aria-pressed={selected}
+      title="在地圖上標示"
+      onClick={() => onSelect(selected ? null : item.id)}
+    >
+      <span>{item.name}</span>
+      <span className="detail-distance">{formatDistance(item.distanceM)}</span>
+    </button>
+  );
+}
 
-export default function DetailsList() {
+function Facilities({ axis, detail, ...selection }: Selection & { axis: AxisId; detail: FacilityDetail }) {
+  if (detail.status === 'missing') return <EmptyState kind="missing">{MISSING_TEXT}</EmptyState>;
+  if (detail.status === 'empty') {
+    return axis === 'transit' || axis === 'shopping' ? (
+      <EmptyState kind="none">周邊尚無設施</EmptyState>
+    ) : (
+      <EmptyState kind="clear">500m 內無記錄，表現良好</EmptyState>
+    );
+  }
+  return detail.groups.map(({ kind, total, items }) => (
+    <div key={kind}>
+      <h4>
+        {KIND_NAMES[kind]}
+        <span>
+          {kind === 'rail' ? RAIL_SEARCH_RADIUS_M : SCAN_RADIUS_M}m 內 {total} 處
+          {total > items.length && `，列出最近 ${items.length} 處`}
+        </span>
+      </h4>
+      {items.length > 0 && (
+        <ul>
+          {items.map((item) => (
+            <li key={item.id}>
+              <ItemButton item={item} {...selection} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ));
+}
+
+function Air({ detail, ...selection }: Selection & { detail: AirDetail }) {
+  if (detail.status === 'missing') return <EmptyState kind="missing">{MISSING_TEXT}</EmptyState>;
+  return (
+    <>
+      <h4>
+        最近測站
+        <span>
+          AQI {detail.aqi}，{detail.ageHours} 小時前的資料
+        </span>
+      </h4>
+      <ItemButton item={detail.station} {...selection} />
+      {detail.far && <p className="muted">測站較遠，僅供參考</p>}
+      {detail.stale && <p className="muted">資料較舊</p>}
+    </>
+  );
+}
+
+function Hazard({ detail }: { detail: HazardDetail }) {
+  if (detail.status === 'missing') return <EmptyState kind="missing">{MISSING_TEXT}</EmptyState>;
+  return (
+    <>
+      <dl className="hazard">
+        <div>
+          <dt>淹水潛勢</dt>
+          <dd>
+            等級 {detail.flood}：模擬深度 {FLOOD_DEPTHS[detail.flood]}
+          </dd>
+        </div>
+        <div>
+          <dt>土壤液化</dt>
+          <dd>
+            等級 {detail.liquefaction}：{LIQUEFACTION_TEXT[detail.liquefaction]}
+          </dd>
+        </div>
+      </dl>
+      <p className="muted">淹水情境為 24 小時 500mm 降雨。不含山崩、土石流與斷層。</p>
+    </>
+  );
+}
+
+export default function DetailsList({ detail, ...selection }: Props) {
   return (
     <section className="card">
-      <h2>周邊明細</h2>
-      {AXES.map((axis) => {
-        const details = DETAILS[axis.id];
-        return (
-          <div key={axis.id} className="details-group">
-            <h3>{axis.name}</h3>
-            {'rows' in details ? (
-              <ul>
-                {details.rows.map((row) => (
-                  <li key={row}>
-                    <span>{row}</span>
-                    <span>{NO_VALUE}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={`empty-state is-${details.state}`}>
-                <span aria-hidden="true">{STATE_ICONS[details.state]}</span>
-                <span>{details.text}</span>
-                <span className="sample-tag">示意</span>
-              </p>
-            )}
-          </div>
-        );
-      })}
+      <h2>
+        周邊明細 <span className="sample-tag">示意</span>
+      </h2>
+      <p className="muted">點選項目可在地圖上標示位置。</p>
+      {AXES.map((axis) => (
+        <div key={axis.id} className={`details-group is-${axis.id}`}>
+          <h3 className={`axis-dot is-${axis.id}`}>{axis.name}</h3>
+          {axis.id === 'air' ? (
+            <Air detail={detail.air} {...selection} />
+          ) : axis.id === 'disaster' ? (
+            <Hazard detail={detail.disaster} />
+          ) : (
+            <Facilities axis={axis.id} detail={detail[axis.id]} {...selection} />
+          )}
+        </div>
+      ))}
     </section>
   );
 }

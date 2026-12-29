@@ -3,7 +3,7 @@ export default function RentNotes() {
   return (
     <>
       <p className="notice">
-        樣本限制：數字為租金補貼統計的行政區分位數，不代表全部租屋市場，也不是此地點的實際租金。
+        目前金額為示意，不是真實行情。正式版的樣本限制：數字為租金補貼統計的行政區分位數，不代表全部租屋市場，也不是此地點的實際租金。
       </p>
       <a
         className="text-link"

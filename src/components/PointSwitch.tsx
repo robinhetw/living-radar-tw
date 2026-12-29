@@ -1,4 +1,4 @@
-import { POINT_IDS, type PointId } from '../placeholder';
+import { POINT_IDS, type PointId } from '../config/axes';
 
 type Props = { value: PointId; onChange: (point: PointId) => void };
 
@@ -17,7 +17,7 @@ export default function PointSwitch({ value, onChange }: Props) {
             checked={point === value}
             onChange={() => onChange(point)}
           />
-          <span className="point-switch-option">
+          <span className={`point-switch-option is-${point.toLowerCase()}`}>
             {point === value && '✓ '}
             {point}
           </span>

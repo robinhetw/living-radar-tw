@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { AXES } from '../config/axes.ts';
+import { AIR, CALIBRATION_POINTS } from '../config/scoring.ts';
+import { createEvaluator } from '../engine/evaluate.ts';
+import { createFakeDataset } from '../engine/fakeData.ts';
+import type { AxisInputs } from '../engine/types.ts';
+import { axisReason } from './reason.ts';
+import { scoreInputs } from './score.ts';
+
+const FAR = Infinity;
+const base: AxisInputs = {
+  transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
+  shopping: { supermarkets: 3, convenienceStores: 8 },
+  air: { aqi: 45, ageHours: 2, stationM: 2345 },
+  quiet: { elevatedRoadM: FAR, nightMarketM: FAR, temples: 0 },
+  nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
+  disaster: { flood: 0, liquefaction: 2 },
+};
+
+function reason<A extends keyof AxisInputs>(axis: A, input: AxisInputs[A] = base[axis]): string {
+  const inputs = { ...base, [axis]: input };
+  return axisReason(axis, inputs, scoreInputs(inputs)[axis]);
+}
+
+test('交通：有設施、部分沒有、完全沒有', () => {
+  assert.equal(reason('transit'), '最近車站 152 公尺，500 公尺內有 19 個公車站、6 個 YouBike 站');
+  assert.equal(
+    reason('transit', { railM: FAR, busStops: 3, youbikeStations: 0 }),
+    '800 公尺內沒有車站，500 公尺內有 3 個公車站，沒有 YouBike 站',
+  );
+  assert.equal(
+    reason('transit', { railM: FAR, busStops: 0, youbikeStations: 0 }),
+    '800 公尺內沒有車站，500 公尺內沒有公車站與 YouBike 站',
+  );
+});
+
+test('採買：有與沒有', () => {
+  assert.equal(reason('shopping'), '500 公尺內有 3 間超市、8 間便利商店');
+  assert.equal(
+    reason('shopping', { supermarkets: 0, convenienceStores: 0 }),
+    '500 公尺內沒有超市與便利商店',
+  );
+});
+
+test('空氣：正常、較遠且較舊、過期、缺漏', () => {
+  assert.equal(reason('air'), '最近測站（2.3 公里）2 小時前的 AQI 為 45');
+  assert.equal(
+    reason('air', { aqi: 45, ageHours: 12, stationM: 15_000 }),
+    '最近測站（15.0 公里）12 小時前的 AQI 為 45，測站較遠，僅供參考，資料較舊',
+  );
+  assert.equal(
+    reason('air', { aqi: 45, ageHours: AIR.expireAfterHours + 1, stationM: 500 }),
+    '最近測站的資料已超過 24 小時，此軸不計分',
+  );
+  assert.equal(reason('air', null), '資料缺漏，此軸不計分');
+});
+
+test('安靜與嫌惡：只列出真的會扣分的設施', () => {
+  assert.equal(reason('quiet'), '附近沒有會扣分的高架道路、夜市或宮廟');
+  assert.equal(
+    reason('quiet', { elevatedRoadM: 120, nightMarketM: 300, temples: 2 }),
+    '扣分來自高架道路（約 120 公尺）、夜市（300 公尺）、宮廟（500 公尺內 2 間）',
+  );
+  // 高架道路在掃描範圍內，但已超過影響距離。
+  assert.equal(
+    reason('quiet', { elevatedRoadM: 400, nightMarketM: FAR, temples: 1 }),
+    '扣分來自宮廟（500 公尺內 1 間）',
+  );
+  assert.equal(reason('nuisance'), '500 公尺內沒有會扣分的嫌惡設施');
+  assert.equal(
+    reason('nuisance', { ...base.nuisance, funeral: 250, gasStation: 80 }),
+    '扣分來自殯葬設施（250 公尺）、加油站（80 公尺）',
+  );
+  // 扣分捨入後為 0，分數仍是 100。
+  assert.equal(
+    reason('nuisance', { ...base.nuisance, gasStation: 495 }),
+    '500 公尺內沒有會扣分的嫌惡設施',
+  );
+});
+
+test('災害：無液化資料時標示未知，任何等級都不寫「安全」', () => {
+  assert.equal(
+    reason('disaster', { flood: 0, liquefaction: 0 }),
+    '淹水模擬深度未達 0.3m；無液化評估資料，風險未知',
+  );
+  assert.equal(
+    reason('disaster', { flood: 1, liquefaction: 3 }),
+    '淹水模擬深度 0.3–0.5m；土壤液化高潛勢',
+  );
+  for (const flood of [0, 1, 2, 3] as const) {
+    for (const liquefaction of [0, 1, 2, 3] as const) {
+      assert.doesNotMatch(reason('disaster', { flood, liquefaction }), /安全/);
+    }
+  }
+});
+
+test('任一來源缺漏時整軸都說明不計分', () => {
+  const missing = '資料缺漏，此軸不計分';
+  assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing);
+  assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing);
+  assert.equal(reason('quiet', { elevatedRoadM: null, nightMarketM: 1, temples: 1 }), missing);
+  assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing);
+  assert.equal(reason('disaster', null), missing);
+});
+
+test('每個測點、拖曳中與放開後都有原因，且與分數來自同一次計算', () => {
+  const evaluate = createEvaluator(createFakeDataset());
+  for (const point of CALIBRATION_POINTS) {
+    const live = evaluate(point, [], false).evaluation;
+    assert.deepEqual(live, evaluate(point, [], true).evaluation);
+    assert.ok(live.status === 'ok');
+    assert.deepEqual(scoreInputs(live.inputs), live.scores);
+    for (const { id } of AXES) {
+      const text = axisReason(id, live.inputs, live.scores[id]);
+      assert.doesNotMatch(text, /NaN|Infinity|undefined|null|缺漏/);
+    }
+  }
+});

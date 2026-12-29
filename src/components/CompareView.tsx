@@ -1,56 +1,79 @@
 import { Fragment } from 'react';
-import {
-  AXES,
-  NO_VALUE,
-  PLACE_NAMES,
-  POINT_IDS,
-  RENT_PERCENTILES,
-  RENT_TYPES,
-  type PointId,
-} from '../placeholder';
-import RadarPlaceholder from './RadarPlaceholder';
+import { AXES, OUTSIDE_TEXT, POINT_IDS, type PointId } from '../config/axes';
+import { formatRent, RENT_PERCENTILES, RENT_TYPES } from '../config/rent';
+import type { PointState } from '../engine/useEngine';
+import type { LatLng } from '../lib/geo';
+import { pointName } from '../lib/pointName';
 import RentNotes from './RentNotes';
+import ScoreLevel from './ScoreLevel';
+import ScoreRadar from './ScoreRadar';
+import ScoreValue from './ScoreValue';
 
-type Props = { activePoint: PointId };
+type Props = {
+  activePoint: PointId;
+  points: Record<PointId, LatLng>;
+  states: Record<PointId, PointState>;
+};
 
-const pointColumns = POINT_IDS.map((point) => (
-  <th key={point} scope="col">
-    {point}
-  </th>
-));
+function Badge({ point }: { point: PointId }) {
+  return <span className={`point-badge is-${point.toLowerCase()}`}>{point}</span>;
+}
 
-const emptyCells = POINT_IDS.map((point) => <td key={point}>{NO_VALUE}</td>);
+export default function CompareView({ activePoint, points, states }: Props) {
+  const columns = POINT_IDS.map((point) => {
+    const { evaluation, committed } = states[point];
+    const outside = evaluation?.status === 'outside';
+    return {
+      point,
+      outside,
+      scores: evaluation?.status === 'ok' ? evaluation.scores : null,
+      detail: outside ? null : (committed?.detail ?? null),
+    };
+  });
 
-export default function CompareView({ activePoint }: Props) {
   return (
     <>
       <section className="card">
-        <h2>六軸比較</h2>
+        <h2>
+          六軸比較 <span className="sample-tag">示意</span>
+        </h2>
         <div className="compare-columns">
-          {POINT_IDS.map((point) => (
+          {columns.map(({ point, outside, scores }) => (
             <div key={point} className={point === activePoint ? 'is-active' : undefined}>
               <p className="compare-place">
-                <span className="point-badge">{point}</span>
-                {PLACE_NAMES[point]}
+                <Badge point={point} />
+                {pointName(points[point])}
               </p>
-              <RadarPlaceholder point={point} compact />
+              {outside ? (
+                <p className="compare-outside">{OUTSIDE_TEXT}</p>
+              ) : (
+                <ScoreRadar point={point} scores={scores} compact />
+              )}
               <p className="compare-state">{point === activePoint ? '目前編輯' : ''}</p>
             </div>
           ))}
         </div>
         <table>
-          <caption className="visually-hidden">A 與 B 的六軸分數</caption>
+          <caption className="visually-hidden">A 與 B 的六軸分數（示意資料）</caption>
           <thead>
             <tr>
               <th scope="col">項目</th>
-              {pointColumns}
+              {POINT_IDS.map((point) => (
+                <th key={point} scope="col">
+                  <Badge point={point} />
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {AXES.map((axis) => (
               <tr key={axis.id}>
                 <th scope="row">{axis.name}</th>
-                {emptyCells}
+                {columns.map(({ point, scores }) => (
+                  <td key={point} className="compare-score">
+                    <ScoreValue score={scores?.[axis.id]} /> <ScoreLevel score={scores?.[axis.id]} />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -58,31 +81,37 @@ export default function CompareView({ activePoint }: Props) {
       </section>
 
       <section className="card">
-        <h2>行政區租金比較</h2>
+        <h2>
+          行政區租金比較 <span className="sample-tag">示意</span>
+        </h2>
         <table>
-          <caption className="visually-hidden">A 與 B 的行政區租金分位數</caption>
+          <caption className="visually-hidden">A 與 B 的行政區租金分位數（示意資料）</caption>
           <thead>
             <tr>
-              <th scope="col">行政區</th>
-              {POINT_IDS.map((point) => (
+              <th scope="col">元／月</th>
+              {columns.map(({ point, detail }) => (
                 <th key={point} scope="col">
-                  {point} 行政區名稱
+                  <Badge point={point} /> {detail ? detail.district.name : '--'}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {RENT_TYPES.map((type) => (
-              <Fragment key={type}>
+              <Fragment key={type.id}>
                 <tr className="table-group">
                   <th scope="rowgroup" colSpan={3}>
-                    {type}
+                    {type.name}
                   </th>
                 </tr>
-                {RENT_PERCENTILES.map((percentile) => (
+                {RENT_PERCENTILES.map((percentile, i) => (
                   <tr key={percentile}>
                     <th scope="row">{percentile}</th>
-                    {emptyCells}
+                    {columns.map(({ point, detail }) => (
+                      <td key={point}>
+                        {detail && !detail.rent ? '無資料' : formatRent(detail?.rent?.[type.id][i])}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </Fragment>

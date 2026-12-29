@@ -1,27 +1,53 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import ScoringGuide from './ScoringGuide';
 
-const TABS = [
+type Tab = {
+  id: string;
+  label: string;
+  text?: string;
+  items?: readonly string[];
+  /** 內容尚未完成。 */
+  pending?: boolean;
+};
+
+/** 評分公式的內容在 ScoringGuide。 */
+const TABS: readonly Tab[] = [
   {
     id: 'scoring',
     label: '評分公式',
-    text: '這裡會說明六軸如何換算成 0–100 分，以及各項目的權重、封頂值與已知限制。本站不計算六軸總分。',
   },
   {
     id: 'sources',
     label: '資料來源與授權',
-    text: '這裡會列出各資料來源、更新時間與授權條款，包含 OpenStreetMap（ODbL）、政府資料開放授權條款（OGDL）與 Carto。',
+    text: '目前的分數、租金、設施與行政區界線都是程式產生的示意資料。以下是預計採用的來源，尚未加入；實際清單、更新時間與授權會在加入時再確認。',
+    items: [
+      '預計用於交通：交通部 TDX 運輸資料流通服務（車站、公車、YouBike），依該平台的授權條款。',
+      '預計用於採買、安靜與嫌惡設施：OpenStreetMap，開放資料庫授權（ODbL）。',
+      '預計用於空氣品質與焚化廠：環境部開放資料，政府資料開放授權條款（OGDL）。',
+      '預計用於災害：經濟部與水利署的土壤液化、淹水潛勢資料，政府資料開放授權條款（OGDL）。',
+      '預計用於租金：內政部租金統計，政府資料開放授權條款（OGDL）。',
+      '目前已使用的底圖：OpenFreeMap（OpenMapTiles 圖磚），備援為 Carto；兩者的地圖資料都來自 OpenStreetMap。',
+    ],
+    pending: true,
   },
   {
     id: 'privacy',
     label: '資安與隱私',
-    text: '這裡會說明本站不需登入、不使用 Cookie、不做第三方追蹤，以及分享連結包含的座標資訊。',
+    text: '本站不需登入、不使用 Cookie，也沒有加入流量分析或廣告追蹤碼。分數在你的瀏覽器裡計算，選點不會傳到我們的伺服器（本站沒有後端）。',
+    items: [
+      '底圖供應商：地圖由 OpenFreeMap 提供，無法使用時改用 Carto。載入地圖時，供應商會收到你的 IP 位址，並能從請求的圖磚得知你大概在看哪個區域。本站不會把網址或選點座標傳給他們。',
+      '網路狀態報告：OpenFreeMap 使用 Cloudflare 的服務，部分瀏覽器可能因此自動把連線狀況回報給 Cloudflare（a.nel.cloudflare.com）。這不是本站加入的功能，本站也無法關閉。',
+      '網站代管：本站放在 GitHub Pages，GitHub 可能會記錄訪客的 IP 位址。選點後網址會帶有座標，重新整理頁面或開啟這類連結時，座標會隨網址送到 GitHub。',
+      '分享連結：連結包含所選地點的座標，精度約 11 公尺。請勿分享住家的精確位置。',
+    ],
   },
   {
     id: 'devlog',
     label: '開發日誌',
     text: '這裡會整理各階段的決策、踩坑與驗證結果，並連到完整日誌。',
+    pending: true,
   },
-] as const;
+];
 
 type Props = { ref: RefObject<HTMLDialogElement | null> };
 
@@ -81,8 +107,16 @@ export default function AboutDialog({ ref }: Props) {
           hidden={index !== selected}
         >
           <h3>{tab.label}</h3>
-          <p>{tab.text}</p>
-          <p className="muted">內容於後續階段補上。</p>
+          {tab.id === 'scoring' && <ScoringGuide />}
+          {tab.text && <p>{tab.text}</p>}
+          {tab.items && (
+            <ul>
+              {tab.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
+          {tab.pending && <p className="muted">完整內容於後續階段補上。</p>}
         </div>
       ))}
     </dialog>

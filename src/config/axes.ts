@@ -1,7 +1,3 @@
-/** Stage 1 線框用的固定內容；Stage 2 接上資料後移除或改寫。 */
-
-export const NO_VALUE = '--';
-
 /** 順序即雷達圖由正上方順時針的軸序。 */
 export const AXES = [
   { id: 'transit', name: '交通便利', shortName: '交通' },
@@ -17,10 +13,6 @@ export type AxisId = (typeof AXES)[number]['id'];
 export const POINT_IDS = ['A', 'B'] as const;
 export type PointId = (typeof POINT_IDS)[number];
 
-export const PLACE_NAMES: Record<PointId, string> = {
-  A: '台北車站（示意）',
-  B: '板橋站（示意）',
-};
-
-export const RENT_TYPES = ['整層住家', '獨立套房'] as const;
-export const RENT_PERCENTILES = ['25%', '50%', '75%'] as const;
+export const NO_VALUE = '--';
+export const MISSING_TEXT = '資料缺漏';
+export const OUTSIDE_TEXT = '目前僅支援台北市與新北市';

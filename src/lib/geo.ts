@@ -1,0 +1,37 @@
+import { BBOX, METERS_PER_DEG_LAT, METERS_PER_DEG_LNG } from '../config/scoring.ts';
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export function inBbox({ lat, lng }: LatLng): boolean {
+  return lat >= BBOX.minLat && lat <= BBOX.maxLat && lng >= BBOX.minLng && lng <= BBOX.maxLng;
+}
+
+/** 分享連結的精度（小數 4 位，約 11m）。評分也用這個精度，對方打開連結才會看到相同分數。 */
+export function roundPosition({ lat, lng }: LatLng): LatLng {
+  return { lat: Number(lat.toFixed(4)), lng: Number(lng.toFixed(4)) };
+}
+
+/** 北緯 25° 平面近似，單位公尺。 */
+export function distanceM(a: LatLng, b: LatLng): number {
+  return Math.hypot((a.lat - b.lat) * METERS_PER_DEG_LAT, (a.lng - b.lng) * METERS_PER_DEG_LNG);
+}
+
+/** 由 origin 往東 eastM、往北 northM 公尺的座標。 */
+export function offsetM(origin: LatLng, eastM: number, northM: number): LatLng {
+  return {
+    lat: origin.lat + northM / METERS_PER_DEG_LAT,
+    lng: origin.lng + eastM / METERS_PER_DEG_LNG,
+  };
+}
+
+/** 圓形的封閉外環，座標為 GeoJSON 的 [lng, lat]。 */
+export function circleRing(center: LatLng, radiusM: number, steps = 72): [number, number][] {
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = ((i % steps) / steps) * 2 * Math.PI;
+    const p = offsetM(center, radiusM * Math.cos(angle), radiusM * Math.sin(angle));
+    return [p.lng, p.lat];
+  });
+}
