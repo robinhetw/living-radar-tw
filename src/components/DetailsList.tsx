@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react';
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
-import { RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
+import { TRANSIT_CREDIT } from '../config/credits';
+import { FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
+import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
 import type {
   AirDetail,
   FacilityDetail,
   HazardDetail,
+  KindGroup,
   NearbyItem,
   PointDetail,
 } from '../engine/types';
+import { roughMeters } from '../lib/geo';
 import { formatDistance } from '../lib/pointName';
 
 type Selection = { selectedId: number | null; onSelect: (id: number | null) => void };
@@ -34,9 +37,33 @@ function ItemButton({ item, selectedId, onSelect }: Selection & { item: NearbyIt
       onClick={() => onSelect(selected ? null : item.id)}
     >
       <span>{item.name}</span>
-      <span className="detail-distance">{formatDistance(item.distanceM)}</span>
+      <span className="detail-distance">
+        {item.kind === 'mainRoad'
+          ? `約 ${formatDistance(roughMeters(item.distanceM))}`
+          : formatDistance(item.distanceM)}
+      </span>
     </button>
   );
+}
+
+function penaltyText(points: number): string {
+  if (points === 0) return '不扣分';
+  const rounded = Math.round(points);
+  return rounded === 0 ? '扣不到 1 分' : `扣約 ${rounded} 分`;
+}
+
+/** 類別標題旁的說明：範圍、數量，以及安靜軸各項實際扣了多少。 */
+function groupNote({ kind, total, items, penalty }: KindGroup): string {
+  if (kind === 'mainRoad') return total > 0 ? `只計影響最大的一條，${penaltyText(penalty!)}` : '附近沒有';
+  const radius = { rail: RAIL_SEARCH_RADIUS_M, venue: QUIET.venue.radiusM }[kind as string] ?? SCAN_RADIUS_M;
+  const notes = [`${radius}m 內 ${total} 處`];
+  if (total > items.length) notes.push(`列出最近 ${items.length} 處`);
+  if (penalty !== undefined && total > 0) {
+    const other = kind === 'nightMarket' ? 'venue' : 'nightMarket';
+    if (kind === 'temple') notes.push(`只計最近一處，${penaltyText(penalty)}`);
+    else notes.push(penalty > 0 ? penaltyText(penalty) : `${KIND_NAMES[other]}扣分較多，此項不計`);
+  }
+  return notes.join('，');
 }
 
 function Facilities({ axis, detail, ...selection }: Selection & { axis: AxisId; detail: FacilityDetail }) {
@@ -45,21 +72,20 @@ function Facilities({ axis, detail, ...selection }: Selection & { axis: AxisId; 
     return axis === 'transit' || axis === 'shopping' ? (
       <EmptyState kind="none">周邊尚無設施</EmptyState>
     ) : (
-      <EmptyState kind="clear">500m 內無記錄，表現良好</EmptyState>
+      <EmptyState kind="clear">
+        {axis === 'quiet' ? '影響範圍' : `${SCAN_RADIUS_M}m `}內無記錄，表現良好
+      </EmptyState>
     );
   }
-  return detail.groups.map(({ kind, total, items }) => (
-    <div key={kind}>
+  return detail.groups.map((group) => (
+    <div key={group.kind}>
       <h4>
-        {KIND_NAMES[kind]}
-        <span>
-          {kind === 'rail' ? RAIL_SEARCH_RADIUS_M : SCAN_RADIUS_M}m 內 {total} 處
-          {total > items.length && `，列出最近 ${items.length} 處`}
-        </span>
+        {KIND_NAMES[group.kind]}
+        <span>{groupNote(group)}</span>
       </h4>
-      {items.length > 0 && (
+      {group.items.length > 0 && (
         <ul>
-          {items.map((item) => (
+          {group.items.map((item) => (
             <li key={item.id}>
               <ItemButton item={item} {...selection} />
             </li>
@@ -83,6 +109,18 @@ function Air({ detail, ...selection }: Selection & { detail: AirDetail }) {
       <ItemButton item={detail.station} {...selection} />
       {detail.far && <p className="muted">測站較遠，僅供參考</p>}
       {detail.stale && <p className="muted">資料較舊</p>}
+      {detail.pm25 && (
+        <>
+          <h4>同測站 PM2.5 長期平均</h4>
+          <p>
+            近 12 個月 {detail.pm25.avg12}、近 36 個月 {detail.pm25.avg36} μg/m³
+          </p>
+          <p className="muted">
+            只供參考，不列入計分。數字是月均值的簡單平均（有效月數 {detail.pm25.months12} 與{' '}
+            {detail.pm25.months36}），不是官方公布的年平均。
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -105,7 +143,8 @@ function Hazard({ detail }: { detail: HazardDetail }) {
           </dd>
         </div>
       </dl>
-      <p className="muted">淹水情境為 24 小時 500mm 降雨。不含山崩、土石流與斷層。</p>
+      <p className="muted">{FLOOD_DISCLAIMER}</p>
+      <p className="muted">兩項都取自所選位置所在的 100 公尺方格。不含山崩、土石流與斷層。</p>
     </>
   );
 }
@@ -113,9 +152,7 @@ function Hazard({ detail }: { detail: HazardDetail }) {
 export default function DetailsList({ detail, ...selection }: Props) {
   return (
     <section className="card">
-      <h2>
-        周邊明細 <span className="sample-tag">示意</span>
-      </h2>
+      <h2>周邊明細</h2>
       <p className="muted">點選項目可在地圖上標示位置。</p>
       {AXES.map((axis) => (
         <div key={axis.id} className={`details-group is-${axis.id}`}>
@@ -127,6 +164,7 @@ export default function DetailsList({ detail, ...selection }: Props) {
           ) : (
             <Facilities axis={axis.id} detail={detail[axis.id]} {...selection} />
           )}
+          {axis.id === 'transit' && <p className="muted">資料來源：{TRANSIT_CREDIT}</p>}
         </div>
       ))}
     </section>

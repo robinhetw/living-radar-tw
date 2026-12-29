@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import ScoringGuide from './ScoringGuide';
+import SourceList from './SourceList';
 
 type Tab = {
   id: string;
@@ -10,7 +11,7 @@ type Tab = {
   pending?: boolean;
 };
 
-/** 評分公式的內容在 ScoringGuide。 */
+/** 評分公式的內容在 ScoringGuide，資料來源在 SourceList。 */
 const TABS: readonly Tab[] = [
   {
     id: 'scoring',
@@ -19,16 +20,6 @@ const TABS: readonly Tab[] = [
   {
     id: 'sources',
     label: '資料來源與授權',
-    text: '目前的分數、租金、設施與行政區界線都是程式產生的示意資料。以下是預計採用的來源，尚未加入；實際清單、更新時間與授權會在加入時再確認。',
-    items: [
-      '預計用於交通：交通部 TDX 運輸資料流通服務（車站、公車、YouBike），依該平台的授權條款。',
-      '預計用於採買、安靜與嫌惡設施：OpenStreetMap，開放資料庫授權（ODbL）。',
-      '預計用於空氣品質與焚化廠：環境部開放資料，政府資料開放授權條款（OGDL）。',
-      '預計用於災害：經濟部與水利署的土壤液化、淹水潛勢資料，政府資料開放授權條款（OGDL）。',
-      '預計用於租金：內政部租金統計，政府資料開放授權條款（OGDL）。',
-      '目前已使用的底圖：OpenFreeMap（OpenMapTiles 圖磚），備援為 Carto；兩者的地圖資料都來自 OpenStreetMap。',
-    ],
-    pending: true,
   },
   {
     id: 'privacy',
@@ -108,6 +99,7 @@ export default function AboutDialog({ ref }: Props) {
         >
           <h3>{tab.label}</h3>
           {tab.id === 'scoring' && <ScoringGuide />}
+          {tab.id === 'sources' && <SourceList />}
           {tab.text && <p>{tab.text}</p>}
           {tab.items && (
             <ul>

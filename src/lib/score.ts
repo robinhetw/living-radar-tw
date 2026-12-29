@@ -6,7 +6,7 @@
  * - 距離為 Infinity：來源正常，但搜尋範圍內沒有這類設施。
  */
 import { AIR, DISASTER, NUISANCE, QUIET, SHOPPING, TRANSIT } from '../config/scoring.ts';
-import type { AxisInputs, Scores } from '../engine/types.ts';
+import type { AxisInputs, RoadClass, Scores } from '../engine/types.ts';
 import type { Level } from './grid.ts';
 
 export type Score = number | null;
@@ -76,19 +76,40 @@ export function scoreAir(reading: { aqi: number; ageHours: number } | null): Sco
   return finish(previous.score);
 }
 
-export function scoreQuiet(input: {
-  elevatedRoadM: number | null;
-  nightMarketM: number | null;
-  temples: number | null;
-}): Score {
-  const { elevatedRoadM, nightMarketM, temples } = input;
-  if (elevatedRoadM === null || nightMarketM === null || temples === null) return null;
-  return finish(
-    100 -
-      QUIET.elevatedRoad.maxPenalty * falloff(elevatedRoadM, QUIET.elevatedRoad) -
-      QUIET.nightMarket.maxPenalty * falloff(nightMarketM, QUIET.nightMarket) -
-      QUIET.temple.maxPenalty * saturate(temples, QUIET.temple.cap),
-  );
+export interface QuietPenalties {
+  /** 扣分最多的道路等級；null 為附近沒有會扣分的道路。 */
+  road: RoadClass | null;
+  mainRoad: number;
+  nightMarket: number;
+  venue: number;
+  temple: number;
+}
+
+/** 安靜軸各項的扣分。夜市與娛樂商圈只計較多的一項，另一項為 0。 */
+export function quietPenalties({ roads, nightMarketM, venues, templeM }: AxisInputs['quiet']): QuietPenalties | null {
+  if (roads === null || nightMarketM === null || venues === null || templeM === null) return null;
+  let road: RoadClass | null = null;
+  let mainRoad = 0;
+  for (const name of Object.keys(QUIET.roads) as RoadClass[]) {
+    const penalty = QUIET.roads[name].maxPenalty * falloff(roads[name], QUIET.roads[name]);
+    if (penalty > mainRoad) [road, mainRoad] = [name, penalty];
+  }
+  const nightMarket = QUIET.nightMarket.maxPenalty * falloff(nightMarketM, QUIET.nightMarket);
+  const venue = QUIET.venue.maxPenalty * saturate(venues, QUIET.venue.cap);
+  return {
+    road,
+    mainRoad,
+    nightMarket: nightMarket >= venue ? nightMarket : 0,
+    venue: venue > nightMarket ? venue : 0,
+    temple: QUIET.temple.maxPenalty * falloff(templeM, QUIET.temple),
+  };
+}
+
+export function scoreQuiet(input: AxisInputs['quiet']): Score {
+  const penalties = quietPenalties(input);
+  if (penalties === null) return null;
+  const { mainRoad, nightMarket, venue, temple } = penalties;
+  return finish(100 - mainRoad - nightMarket - venue - temple);
 }
 
 export function scoreNuisance(input: Record<keyof typeof NUISANCE, number | null>): Score {

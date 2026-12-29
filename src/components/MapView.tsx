@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { PointId } from '../config/axes';
-import type { Facility, NearbyItem } from '../engine/types';
+import type { Facility, NearbyItem, Road } from '../engine/types';
 import type { LatLng } from '../lib/geo';
 import { DRAWER_LAYOUT, HAS_FINE_POINTER } from '../lib/layout';
 import type { MapController, MapEvents, MapStatus } from '../map/mapController';
@@ -10,7 +10,7 @@ import MapLegend from './MapLegend';
 type Props = Omit<MapEvents, 'onStatus' | 'onDotsVisible'> & {
   points: Record<PointId, LatLng>;
   activePoint: PointId;
-  facilities: Facility[] | null;
+  features: { facilities: Facility[]; roads: Road[] } | null;
   /** 明細清單選取的項目。 */
   listTarget: Facility | null;
   /** 每次在明細清單選取項目時加 1；只有這時才為了顯示項目而移動地圖。 */
@@ -26,10 +26,11 @@ type Props = Omit<MapEvents, 'onStatus' | 'onDotsVisible'> & {
 };
 
 export default function MapView(props: Props) {
-  const { points, activePoint, facilities, listTarget, revealRequest, inspected, drawerExpanded } =
+  const { points, activePoint, features, listTarget, revealRequest, inspected, drawerExpanded } =
     props;
-  const target = facilities?.find((f) => f.id === inspected[0]?.id) ?? listTarget;
+  const target = features?.facilities.find((f) => f.id === inspected[0]?.id) ?? listTarget;
   const containerRef = useRef<HTMLDivElement>(null);
+  const cardAreaRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<MapController | null>(null);
   const [status, setStatus] = useState<MapStatus | 'unavailable'>('loading');
   const [dotsVisible, setDotsVisible] = useState(true);
@@ -71,8 +72,8 @@ export default function MapView(props: Props) {
 
   useEffect(() => controller?.setPoints(points, activePoint), [controller, points, activePoint]);
   useEffect(() => {
-    if (facilities) controller?.setFacilities(facilities);
-  }, [controller, facilities]);
+    if (features) controller?.setFeatures(features.facilities, features.roads);
+  }, [controller, features]);
   useEffect(() => controller?.setTarget(target), [controller, target]);
   // 必須排在 setTarget 之後。
   useEffect(() => {
@@ -94,6 +95,13 @@ export default function MapView(props: Props) {
     };
   }, [controller, drawerExpanded]);
 
+  /** 卡片消失後，原本在卡片內的鍵盤焦點移到大頭針，可接著用方向鍵微調。 */
+  function leaveCard(action: () => void) {
+    const hadFocus = cardAreaRef.current?.contains(document.activeElement);
+    action();
+    if (hadFocus) controller?.focusPoint(activePoint);
+  }
+
   return (
     <main className="map" aria-label="地圖">
       <div ref={containerRef} className="map-canvas" />
@@ -111,13 +119,13 @@ export default function MapView(props: Props) {
           </p>
         )}
       </div>
-      <div className="map-overlay is-bottom" aria-live="polite">
+      <div ref={cardAreaRef} className="map-overlay is-bottom" aria-live="polite">
         {inspected.length > 0 ? (
           <FacilityCard
             point={activePoint}
             items={inspected}
-            onMove={props.onMoveToInspected}
-            onClose={props.onCloseInspected}
+            onMove={() => leaveCard(props.onMoveToInspected)}
+            onClose={() => leaveCard(props.onCloseInspected)}
           />
         ) : (
           props.showHint && (

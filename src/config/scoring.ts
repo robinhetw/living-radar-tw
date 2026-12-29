@@ -1,15 +1,15 @@
 /**
  * 六軸評分常數（唯一來源）。所有權重、半徑、封頂值都在這裡，元件與 Worker 不得另寫數字。
  *
- * 狀態：Stage 0 初版。數值是依常理設定的假設，尚未用真實資料驗證，
- * Stage 3 會以 CALIBRATION_POINTS 的五個測點校正。
+ * 狀態：Stage 3 以 CALIBRATION_POINTS 的五個測點與全區分布檢查過。採買的上限與
+ * 安靜的公式已調整；其餘維持 Stage 0 依常理設定的數值。
  *
  * 共同規則
  * - 每軸 0–100 分，越高越好；計算後 clamp 到 0–100，再四捨五入為整數。
  * - 正面軸（交通、採買）從 0 分往上加；負面軸（安靜、嫌惡、災害）從 100 分往下扣。
  * - 資料載入失敗或缺漏時，該軸為 null（顯示「資料缺漏」），不可當成 0 筆計算。
  *   一軸有多個來源時，任一來源失敗即整軸為 null，不以部分資料計分。
- *   唯一例外：液化等級 0（該地區無評估資料）仍計分，見第 6 軸。
+ *   唯一例外：液化等級 0（未列於液化潛勢分級區）仍計分，見第 6 軸。
  * - 不計算六軸總分：各軸重要性因人而異，總分會誤導。
  *
  * 共用函式（d = 距離，單位公尺）
@@ -63,10 +63,13 @@ export const TRANSIT = {
 /**
  * 分數 = supermarket.points * saturate(500m 內超市數, cap)
  *      + convenience.points * saturate(500m 內便利商店數, cap)
+ *
+ * 上限原為 3 與 8，車站 500m 內有 34% 的方格滿分，11 間與 47 間便利商店也同分。
+ * 改為 4 與 15 後，滿分的方格降為 17%。
  */
 export const SHOPPING = {
-  supermarket: { points: 55, cap: 3 },
-  convenience: { points: 45, cap: 8 },
+  supermarket: { points: 55, cap: 4 },
+  convenience: { points: 45, cap: 15 },
 } as const;
 
 // ---------------------------------------------------------------- 3. 空氣品質
@@ -95,20 +98,30 @@ export const AIR = {
 // ---------------------------------------------------------------- 4. 安靜程度
 
 /**
- * 分數 = 100
- *      - elevatedRoad.maxPenalty * decay(最近高架道路取樣點距離, fullWithinM, zeroAtM)
- *      - nightMarket.maxPenalty  * decay(最近夜市距離, fullWithinM, zeroAtM)
- *      - temple.maxPenalty       * saturate(500m 內宮廟數, cap)
+ * 分數 = 100 - 道路 - 人潮 - 宮廟
  *
- * - 三項上限合計 100。
- * - 高架道路每 50m 取樣一點，距離最多高估約 25m（垂直距離很近時）。
- * - 宮廟排除教會與佛堂。
+ * - 道路：三個等級各取最近一條，算 maxPenalty * decay(距離, fullWithinM, zeroAtM)，只扣最多的一項。
+ *   同時靠近多條道路不重複扣分。
+ *     expressway  高架道路、國道與快速道路（OSM 的 motorway、trunk）
+ *     primary     主要幹道（多為省道與市區主幹道）
+ *     secondary   次要幹道
+ * - 人潮：夜市與娛樂商圈都代表人多，常在同一個地方，因此只扣較多的一項。
+ *     nightMarket  maxPenalty * decay(最近夜市距離, fullWithinM, zeroAtM)
+ *     venue        maxPenalty * saturate(radiusM 內的娛樂場所與商場數, cap)
+ * - 宮廟：maxPenalty * decay(最近宮廟距離, fullWithinM, zeroAtM)。不含教會、佛堂與佛教寺院。
+ *
+ * - 三項上限合計 95，因此最低 5 分。
  * - 這是由周邊設施推估的結果，不是實測分貝。
  */
 export const QUIET = {
-  elevatedRoad: { maxPenalty: 45, fullWithinM: 50, zeroAtM: 300 },
+  roads: {
+    expressway: { maxPenalty: 50, fullWithinM: 50, zeroAtM: 300 },
+    primary: { maxPenalty: 40, fullWithinM: 30, zeroAtM: 200 },
+    secondary: { maxPenalty: 30, fullWithinM: 30, zeroAtM: 150 },
+  },
   nightMarket: { maxPenalty: 35, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
-  temple: { maxPenalty: 20, cap: 5 },
+  venue: { maxPenalty: 30, cap: 6, radiusM: 300 },
+  temple: { maxPenalty: 10, fullWithinM: 50, zeroAtM: 300 },
 } as const;
 
 // ---------------------------------------------------------------- 5. 嫌惡避雷
@@ -132,8 +145,8 @@ export const NUISANCE = {
  *
  * 兩個等級都取自所選點位所在的 100m 網格，不做 500m 範圍統計。
  *
- * 液化等級：0 = 無評估資料、1 = 低潛勢、2 = 中潛勢、3 = 高潛勢
- *   等級 0 不扣分，但介面必須標示「無液化評估資料」，不可寫成「安全」。
+ * 液化等級：0 = 未列於液化潛勢分級區、1 = 低潛勢、2 = 中潛勢、3 = 高潛勢
+ *   等級 0 不扣分，但介面必須標示「未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）」，不可寫成「安全」。
  * 淹水等級（24 小時 500mm 情境）：以深度 h（公尺）區分，含下限、不含上限
  *   0 = h < 0.3、1 = 0.3 <= h < 0.5、2 = 0.5 <= h < 1、3 = h >= 1
  *

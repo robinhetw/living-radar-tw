@@ -17,7 +17,8 @@ export default function FacilityCard({ point, items, onMove, onClose }: Props) {
   const close = useEffectEvent(onClose);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      // 對話框開啟時，Esc 只關閉對話框。
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
@@ -30,9 +31,7 @@ export default function FacilityCard({ point, items, onMove, onClose }: Props) {
           <li key={id}>
             <strong>{name}</strong>
             <span>
-              {kind === 'elevatedRoad' ? '高架道路取樣點（沿路每 50m 一點）' : KIND_NAMES[kind]}
-              ，距離 {point} {kind === 'elevatedRoad' && '約 '}
-              {formatDistance(distanceM)}
+              {KIND_NAMES[kind]}，距離 {point} {formatDistance(distanceM)}
             </span>
           </li>
         ))}

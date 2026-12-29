@@ -1,9 +1,10 @@
 import { Fragment } from 'react';
-import { AXES, OUTSIDE_TEXT, POINT_IDS, type PointId } from '../config/axes';
-import { formatRent, RENT_PERCENTILES, RENT_TYPES } from '../config/rent';
+import { AXES, MISSING_TEXT, NO_VALUE, OUTSIDE_TEXT, POINT_IDS, type PointId } from '../config/axes';
+import { formatRent, RENT_NOT_PUBLISHED, RENT_PERCENTILES, RENT_TYPES } from '../config/rent';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
 import { pointName } from '../lib/pointName';
+import type { RentRecord } from '../lib/rent';
 import RentNotes from './RentNotes';
 import ScoreLevel from './ScoreLevel';
 import ScoreRadar from './ScoreRadar';
@@ -17,6 +18,12 @@ type Props = {
 
 function Badge({ point }: { point: PointId }) {
   return <span className={`point-badge is-${point.toLowerCase()}`}>{point}</span>;
+}
+
+function rentText(rent: RentRecord | null, type: keyof RentRecord, percentile: number): string {
+  if (!rent) return MISSING_TEXT;
+  const entry = rent[type];
+  return entry ? formatRent(entry.percentiles[percentile]) : RENT_NOT_PUBLISHED;
 }
 
 export default function CompareView({ activePoint, points, states }: Props) {
@@ -34,9 +41,7 @@ export default function CompareView({ activePoint, points, states }: Props) {
   return (
     <>
       <section className="card">
-        <h2>
-          六軸比較 <span className="sample-tag">示意</span>
-        </h2>
+        <h2>六軸比較</h2>
         <div className="compare-columns">
           {columns.map(({ point, outside, scores }) => (
             <div key={point} className={point === activePoint ? 'is-active' : undefined}>
@@ -54,7 +59,7 @@ export default function CompareView({ activePoint, points, states }: Props) {
           ))}
         </div>
         <table>
-          <caption className="visually-hidden">A 與 B 的六軸分數（示意資料）</caption>
+          <caption className="visually-hidden">A 與 B 的六軸分數</caption>
           <thead>
             <tr>
               <th scope="col">項目</th>
@@ -81,17 +86,15 @@ export default function CompareView({ activePoint, points, states }: Props) {
       </section>
 
       <section className="card">
-        <h2>
-          行政區租金比較 <span className="sample-tag">示意</span>
-        </h2>
+        <h2>行政區租金比較</h2>
         <table>
-          <caption className="visually-hidden">A 與 B 的行政區租金分位數（示意資料）</caption>
+          <caption className="visually-hidden">A 與 B 的行政區租金分位數</caption>
           <thead>
             <tr>
               <th scope="col">元／月</th>
               {columns.map(({ point, detail }) => (
                 <th key={point} scope="col">
-                  <Badge point={point} /> {detail ? detail.district.name : '--'}
+                  <Badge point={point} /> {detail ? detail.district.name : NO_VALUE}
                 </th>
               ))}
             </tr>
@@ -109,7 +112,7 @@ export default function CompareView({ activePoint, points, states }: Props) {
                     <th scope="row">{percentile}</th>
                     {columns.map(({ point, detail }) => (
                       <td key={point}>
-                        {detail && !detail.rent ? '無資料' : formatRent(detail?.rent?.[type.id][i])}
+                        {detail ? rentText(detail.rent, type.id, i) : NO_VALUE}
                       </td>
                     ))}
                   </tr>

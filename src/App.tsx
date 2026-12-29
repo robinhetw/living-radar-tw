@@ -16,7 +16,7 @@ import {
   type SourceId,
 } from './engine/types';
 import { useEngine } from './engine/useEngine';
-import { distanceM, roundPosition, type LatLng } from './lib/geo';
+import { nearestDistanceM, roundPosition, type LatLng } from './lib/geo';
 import { buildShareUrl, parseUrlState } from './lib/urlState';
 
 const TOAST_MS = 6000;
@@ -63,7 +63,7 @@ export default function App() {
   /** 使用者操作過才改網址，單純開啟頁面不會改動。 */
   const hasInteracted = useRef(false);
 
-  const { states, facilities, failed, queryLive } = useEngine(points, failedSources);
+  const { states, features, failed, queryLive } = useEngine(points, failedSources);
   const { committed } = states[activePoint];
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -74,7 +74,7 @@ export default function App() {
   const activePosition = roundPosition(points[activePoint]);
   const inspectedItems: NearbyItem[] = (inspected?.facilities ?? []).map((f) => ({
     ...f,
-    distanceM: distanceM(activePosition, f),
+    distanceM: nearestDistanceM(activePosition, f),
   }));
 
   const listTarget =
@@ -164,7 +164,7 @@ export default function App() {
         <MapView
           points={points}
           activePoint={activePoint}
-          facilities={facilities}
+          features={features}
           listTarget={listTarget}
           revealRequest={revealRequest}
           inspected={inspectedItems}

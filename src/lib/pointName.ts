@@ -4,7 +4,7 @@ import type { LatLng } from './geo.ts';
 /** 與校正測點座標相同時用站名，其餘為自選地點。 */
 export function pointName({ lat, lng }: LatLng): string {
   const match = CALIBRATION_POINTS.find((p) => p.lat === lat && p.lng === lng);
-  return match ? `${match.name}（示意）` : '自選地點';
+  return match?.name ?? '自選地點';
 }
 
 export function formatPosition({ lat, lng }: LatLng): string {

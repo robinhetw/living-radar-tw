@@ -1,5 +1,6 @@
 import type { AxisId, PointId } from '../config/axes.ts';
 import type { District } from '../config/districts.ts';
+import type { QUIET } from '../config/scoring.ts';
 import type { LatLng } from '../lib/geo.ts';
 import type { Level } from '../lib/grid.ts';
 import type { RentRecord } from '../lib/rent.ts';
@@ -11,8 +12,9 @@ export const KINDS = [
   'youbike',
   'supermarket',
   'convenience',
-  'elevatedRoad',
+  'mainRoad',
   'nightMarket',
+  'venue',
   'temple',
   'incinerator',
   'funeral',
@@ -32,8 +34,9 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   youbike: 'youbike',
   supermarket: 'osm',
   convenience: 'osm',
-  elevatedRoad: 'osm',
+  mainRoad: 'osm',
   nightMarket: 'osm',
+  venue: 'osm',
   temple: 'osm',
   incinerator: 'incinerator',
   funeral: 'osm',
@@ -42,11 +45,23 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   airStation: 'air',
 };
 
+/** OpenStreetMap 檔案內以點位存放的類別；道路另以折線存放。 */
+export const OSM_KINDS = [
+  'supermarket',
+  'convenience',
+  'nightMarket',
+  'venue',
+  'temple',
+  'gasStation',
+  'substation',
+  'funeral',
+] as const satisfies readonly Kind[];
+
 /** 明細依軸分組；同一軸內依此順序顯示。 */
 export const AXIS_KINDS = {
   transit: ['rail', 'bus', 'youbike'],
   shopping: ['supermarket', 'convenience'],
-  quiet: ['elevatedRoad', 'nightMarket', 'temple'],
+  quiet: ['mainRoad', 'nightMarket', 'venue', 'temple'],
   nuisance: ['incinerator', 'funeral', 'substation', 'gasStation'],
 } as const satisfies Partial<Record<AxisId, readonly Kind[]>>;
 export type FacilityAxis = keyof typeof AXIS_KINDS;
@@ -55,11 +70,34 @@ export interface Facility extends LatLng {
   id: number;
   kind: Kind;
   name: string;
+  /**
+   * 大型墓地與夜市沿範圍取樣的位置。距離以最近的取樣點計算，
+   * lat、lng 是其中一點，只用來在地圖上標示。
+   */
+  samples?: LatLng[];
+}
+
+export type RoadClass = keyof (typeof QUIET)['roads'];
+
+/** 簡化過的道路，只用來計算距離與畫在地圖上，沒有路名。 */
+export interface Road {
+  road: RoadClass;
+  line: LatLng[];
+}
+
+/** PM2.5 月均值的簡單平均（μg/m³）與有效月數。 */
+export interface Pm25History {
+  avg12: number;
+  months12: number;
+  avg36: number;
+  months36: number;
 }
 
 export interface AirStation {
   aqi: number;
   ageHours: number;
+  /** 只供參考，不計分；沒有資料時為 null。 */
+  pm25: Pm25History | null;
 }
 
 export type NearbyItem = Facility & { distanceM: number };
@@ -69,13 +107,15 @@ export interface KindGroup {
   /** 搜尋範圍內的總數；items 只含最近的幾筆。 */
   total: number;
   items: NearbyItem[];
+  /** 這一類扣的分數（未捨入）；只有安靜軸提供。 */
+  penalty?: number;
 }
 
 export type FacilityDetail = { status: 'missing' } | { status: 'empty' } | { status: 'ok'; groups: KindGroup[] };
 
 export type AirDetail =
   | { status: 'missing' }
-  | { status: 'ok'; station: NearbyItem; aqi: number; ageHours: number; far: boolean; stale: boolean };
+  | ({ status: 'ok'; station: NearbyItem; far: boolean; stale: boolean } & AirStation);
 
 export type HazardDetail = { status: 'missing' } | { status: 'ok'; liquefaction: Level; flood: Level };
 
@@ -83,6 +123,7 @@ export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
   air: AirDetail;
   disaster: HazardDetail;
   district: District;
+  /** null 為載入失敗。 */
   rent: RentRecord | null;
 };
 
@@ -93,7 +134,14 @@ export interface AxisInputs {
   transit: { railM: number | null; busStops: number | null; youbikeStations: number | null };
   shopping: { supermarkets: number | null; convenienceStores: number | null };
   air: (AirStation & { stationM: number }) | null;
-  quiet: { elevatedRoadM: number | null; nightMarketM: number | null; temples: number | null };
+  quiet: {
+    /** 各等級道路的最近距離。 */
+    roads: Record<RoadClass, number> | null;
+    nightMarketM: number | null;
+    /** QUIET.venue.radiusM 內的娛樂場所與商場數。 */
+    venues: number | null;
+    templeM: number | null;
+  };
   nuisance: Record<(typeof AXIS_KINDS)['nuisance'][number], number | null>;
   disaster: { liquefaction: Level; flood: Level } | null;
 }
@@ -111,7 +159,9 @@ export interface Query {
 }
 
 export type EngineMessage =
-  | { type: 'facilities'; facilities: Facility[] }
+  | { type: 'facilities'; facilities: Facility[]; roads: Road[] }
+  /** 必要的資料無法載入，之後不會再有結果。 */
+  | { type: 'error' }
   | {
       type: 'result';
       seq: number;

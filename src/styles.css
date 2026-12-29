@@ -162,7 +162,7 @@ button {
   gap: 6px;
 }
 
-.demo-notice {
+.pending-notice {
   padding: 3px 12px;
   font-size: 0.8125rem;
   color: var(--warn-ink);
@@ -785,18 +785,6 @@ button {
   font-weight: 600;
 }
 
-.sample-tag {
-  display: inline-block;
-  padding: 0 6px;
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--warn-ink);
-  vertical-align: 1px;
-  background: var(--warn-surface);
-  border: 1px solid var(--warn-line);
-  border-radius: 6px;
-}
-
 table {
   width: 100%;
   margin-top: 8px;
@@ -822,6 +810,19 @@ tr > :first-child {
 
 tbody th {
   font-weight: 400;
+  /* 文字放大時讓「（層）」也能換行，表格才不會超出卡片。 */
+  overflow-wrap: anywhere;
+}
+
+.rent-count {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.rent-unpublished {
+  color: var(--ink-muted);
 }
 
 .table-group th {

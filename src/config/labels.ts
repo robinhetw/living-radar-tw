@@ -1,4 +1,4 @@
-import type { Kind } from '../engine/types.ts';
+import type { Kind, RoadClass } from '../engine/types.ts';
 
 export const KIND_NAMES: Record<Kind, string> = {
   rail: '軌道車站',
@@ -6,8 +6,9 @@ export const KIND_NAMES: Record<Kind, string> = {
   youbike: 'YouBike 站',
   supermarket: '超市',
   convenience: '便利商店',
-  elevatedRoad: '高架道路',
+  mainRoad: '主要道路',
   nightMarket: '夜市',
+  venue: '娛樂場所與商場',
   temple: '宮廟',
   incinerator: '焚化廠',
   funeral: '殯葬設施',
@@ -16,8 +17,23 @@ export const KIND_NAMES: Record<Kind, string> = {
   airStation: '空氣品質測站',
 };
 
+export const ROAD_NAMES: Record<RoadClass, string> = {
+  expressway: '高架或快速道路',
+  primary: '主要幹道',
+  secondary: '次要幹道',
+};
+
 /** 依淹水等級 0–3，接在「模擬深度」之後。 */
 export const FLOOD_DEPTHS = ['未達 0.3m', '0.3–0.5m', '0.5–1m', '1m 以上'] as const;
 
-/** 依液化等級 0–3；等級 0 是沒有資料，不可寫成「安全」。 */
-export const LIQUEFACTION_TEXT = ['無液化評估資料，風險未知', '低潛勢', '中潛勢', '高潛勢'] as const;
+/** 依液化等級 0–3；等級 0 不扣分，但不可寫成「安全」。 */
+export const LIQUEFACTION_TEXT = [
+  '未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）',
+  '低潛勢',
+  '中潛勢',
+  '高潛勢',
+] as const;
+
+/** 顯示淹水等級的地方必須附上，文字不可修改。 */
+export const FLOOD_DISCLAIMER =
+  '淹水潛勢圖為經濟部水利署依 24 小時降雨 500 毫米情境模擬的結果，不代表實際淹水情形；僅供防災參考，不得作為土地使用管制或土地開發限制的判定依據。';

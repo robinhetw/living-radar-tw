@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointId } from '../config/axes.ts';
 import type { LatLng } from '../lib/geo.ts';
 import { createEngine, type Engine } from './client.ts';
-import type { Evaluation, Facility, PointDetail, SourceId } from './types.ts';
+import type { Evaluation, Facility, PointDetail, Road, SourceId } from './types.ts';
 
 export interface PointState {
   /** 目前分數，拖曳中會持續更新；null 為尚未載入。 */
@@ -17,12 +17,12 @@ const EMPTY: PointState = { evaluation: null, committed: null };
 export function useEngine(points: Record<PointId, LatLng>, failedSources: SourceId[]) {
   const engineRef = useRef<Engine | null>(null);
   const [states, setStates] = useState<Record<PointId, PointState>>({ A: EMPTY, B: EMPTY });
-  const [facilities, setFacilities] = useState<Facility[] | null>(null);
+  const [features, setFeatures] = useState<{ facilities: Facility[]; roads: Road[] } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const engine = createEngine({
-      onFacilities: setFacilities,
+      onFacilities: setFeatures,
       onError: () => setFailed(true),
       onResult: ({ point, position, evaluation, detail }, isCommitted) =>
         setStates((prev) => ({
@@ -51,5 +51,5 @@ export function useEngine(points: Record<PointId, LatLng>, failedSources: Source
     [failedSources],
   );
 
-  return { states, facilities, failed, queryLive };
+  return { states, features, failed, queryLive };
 }
