@@ -1,8 +1,8 @@
 /**
  * 六軸評分常數（唯一來源）。所有權重、半徑、封頂值都在這裡，元件與 Worker 不得另寫數字。
  *
- * 狀態：Stage 0 初版。數值是依常理設定的假設，尚未用真實資料驗證，
- * Stage 3 會以 CALIBRATION_POINTS 的五個測點校正。
+ * 狀態：Stage 3 以 CALIBRATION_POINTS 的五個測點與全區分布檢查過。採買的上限已調整；
+ * 安靜軸會再加入其他噪音來源；其餘維持 Stage 0 依常理設定的數值。
  *
  * 共同規則
  * - 每軸 0–100 分，越高越好；計算後 clamp 到 0–100，再四捨五入為整數。
@@ -63,10 +63,13 @@ export const TRANSIT = {
 /**
  * 分數 = supermarket.points * saturate(500m 內超市數, cap)
  *      + convenience.points * saturate(500m 內便利商店數, cap)
+ *
+ * 上限原為 3 與 8，車站 500m 內有 34% 的方格滿分，11 間與 47 間便利商店也同分。
+ * 改為 4 與 15 後，滿分的方格降為 17%。
  */
 export const SHOPPING = {
-  supermarket: { points: 55, cap: 3 },
-  convenience: { points: 45, cap: 8 },
+  supermarket: { points: 55, cap: 4 },
+  convenience: { points: 45, cap: 15 },
 } as const;
 
 // ---------------------------------------------------------------- 3. 空氣品質

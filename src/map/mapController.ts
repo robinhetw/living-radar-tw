@@ -16,6 +16,7 @@ import type { Facility } from '../engine/types.ts';
 import { circleRing, offsetM, type LatLng } from '../lib/geo.ts';
 import { HAS_FINE_POINTER } from '../lib/layout.ts';
 import { withChineseLabels } from './labels.ts';
+import { pinFits } from './pinView.ts';
 import { createVisibleTimeout } from './visibleTimeout.ts';
 import './maplibre.css';
 
@@ -164,6 +165,8 @@ export function createMapController(
   let active: PointId = 'A';
   let points: Record<PointId, LatLng> | null = null;
   let dragging: PointId | null = null;
+  /** 使用者剛在地圖上點選或放開大頭針的位置，見 needsReveal。 */
+  let chosenOnMap: LatLng | null = null;
   /** 結束進行中的拖曳並移除監聽，不送出結果。 */
   let stopDrag: (() => void) | null = null;
   let circleCenter = initial;
@@ -339,7 +342,8 @@ export function createMapController(
         stop();
         if (dragging === null) return;
         dragging = null;
-        events.onDragEnd(id, markerPosition(marker));
+        chosenOnMap = markerPosition(marker);
+        events.onDragEnd(id, chosenOnMap);
       };
       const move = (event: PointerEvent) => {
         if (event.pointerId !== down.pointerId) return;
@@ -434,6 +438,7 @@ export function createMapController(
   map.on('click', ({ lngLat, point }) => {
     const found = facilitiesAt(point);
     const position = { lat: lngLat.lat, lng: lngLat.lng };
+    chosenOnMap = position;
     if (found.length > 0) events.onInspect(found, position);
     else events.onPick(position);
   });
@@ -451,6 +456,18 @@ export function createMapController(
   updateDotsVisible();
 
   const isVisible = ({ lat, lng }: LatLng) => map.getBounds().contains([lng, lat]);
+
+  /** 直接在地圖上選的位置不移動地圖；其他方式（快速前往、切換 A／B、方向鍵）要看得到整個大頭針。 */
+  function needsReveal(position: LatLng): boolean {
+    const chosen = chosenOnMap;
+    chosenOnMap = null;
+    // 選定的座標會捨入到小數 4 位。
+    if (chosen && Math.abs(chosen.lat - position.lat) < 1e-4 && Math.abs(chosen.lng - position.lng) < 1e-4) {
+      return !isVisible(position);
+    }
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    return !pinFits(map.project([position.lng, position.lat]), { width, height });
+  }
 
   function fitCircle(): void {
     map.fitBounds(circleBounds(circleCenter), { padding: 24, duration: 500 });
@@ -479,7 +496,7 @@ export function createMapController(
         map.setPaintProperty('app-circle-fill', 'fill-color', POINT_COLORS[active]);
         map.setPaintProperty('app-circle-line', 'line-color', POINT_COLORS[active]);
       }
-      if (!dragging && !isVisible(points[active])) fitCircle();
+      if (!dragging && needsReveal(points[active])) fitCircle();
     },
     setFacilities(facilities) {
       facilityById = new Map(facilities.map((f) => [f.id, f]));

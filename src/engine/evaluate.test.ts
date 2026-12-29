@@ -14,7 +14,7 @@ test('every axis is scored from the nearby facilities', () => {
   assert.equal(evaluation.inputs.transit.busStops, 2);
   assert.deepEqual(evaluation.scores, {
     transit: 60, // 50 + 30 × 2/10 + 20 × 1/5
-    shopping: 24, // 55/3 + 45/8
+    shopping: 17, // 55/4 + 45/15
     air: 85,
     quiet: 96, // 45 × (300 − 280) / 250
     nuisance: 97, // 15 × (500 − 400) / 450

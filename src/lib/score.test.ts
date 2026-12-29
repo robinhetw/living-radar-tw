@@ -30,6 +30,9 @@ test('positive axes start at 0 and cap at 100', () => {
   assert.equal(scoreTransit({ railM: 0, busStops: 0, youbikeStations: 0 }), TRANSIT.rail.points);
   assert.equal(scoreShopping({ supermarkets: 0, convenienceStores: 0 }), 0);
   assert.equal(scoreShopping({ supermarkets: 99, convenienceStores: 99 }), 100);
+  // 校正測點：劍潭站與士林站的實際數量。
+  assert.equal(scoreShopping({ supermarkets: 1, convenienceStores: 11 }), 47);
+  assert.equal(scoreShopping({ supermarkets: 2, convenienceStores: 16 }), 73);
   assert.equal(
     scoreShopping({ supermarkets: SHOPPING.supermarket.cap, convenienceStores: 0 }),
     SHOPPING.supermarket.points,
