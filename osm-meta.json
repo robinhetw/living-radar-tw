@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T07:28:33.301Z",
+  "generatedAt": "2026-12-29T15:05:47.255Z",
   "sourceTimestamp": "2026-12-28T21:21:02Z",
   "source": "https://download.geofabrik.de/asia/taiwan.html",
   "attribution": "© OpenStreetMap contributors",
@@ -13,8 +13,8 @@
   },
   "counts": {
     "supermarket": {
-      "places": 1075,
-      "points": 1075
+      "places": 1054,
+      "points": 1054
     },
     "convenience": {
       "places": 4880,
@@ -41,12 +41,24 @@
       "points": 10367
     },
     "nightlife": {
-      "places": 380,
-      "points": 380
+      "places": 370,
+      "points": 370
     },
     "mall": {
       "places": 122,
       "points": 122
+    },
+    "market": {
+      "places": 181,
+      "points": 181
+    },
+    "recycling": {
+      "places": 49,
+      "points": 49
+    },
+    "powerTower": {
+      "places": 5054,
+      "points": 5054
     },
     "elevatedRoad": {
       "places": 1841,
@@ -57,6 +69,6 @@
       "points": 63369
     }
   },
-  "bytes": 9969713,
-  "sha256": "99490b3f059511161cc6d1a6a0e9d0ab8d55f9ae4dfd72675137e7837db5f264"
+  "bytes": 10302191,
+  "sha256": "108ecd39687cb4220a3046a2181fc106e5371ee3c712a8e77c36be35a289cc8e"
 }
