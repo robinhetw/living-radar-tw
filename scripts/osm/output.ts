@@ -39,6 +39,9 @@ export const PLACE_RANGE: Record<OsmKind, readonly [min: number, max: number]> =
   nightlife: [230, 760],
   mall: [72, 240],
   mainRoad: [6_000, 20_000],
+  market: [105, 360],
+  recycling: [28, 100],
+  powerTower: [2_900, 9_600],
 };
 /** 沿範圍或道路取樣的類別另外檢查點數；其餘類別的點數必須等於處數。 */
 export const POINT_RANGE: Partial<Record<OsmKind, readonly [min: number, max: number]>> = {

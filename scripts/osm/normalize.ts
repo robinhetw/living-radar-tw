@@ -59,6 +59,10 @@ const SAME_PLACE_M: Record<PlaceKind, number> = {
   // 一棟樓常有多家，半徑只取到能併入同一家的點與建物。
   nightlife: 15,
   mall: 60,
+  market: 100,
+  recycling: 60,
+  // 相鄰鐵塔都沒有名稱，半徑只取到能併入重複標註的點。
+  powerTower: 5,
 };
 /** 商場裡可能有多家商店，所以只有非商店類能把範圍內的同類設施都併入。 */
 const SHOP_KINDS: ReadonlySet<PlaceKind> = new Set(['supermarket', 'convenience', 'nightlife']);
