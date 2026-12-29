@@ -4,6 +4,7 @@ import { districtByCode, type District } from '../config/districts.ts';
 import { ROAD_NAMES } from '../config/labels.ts';
 import {
   AIR,
+  KIND_RADIUS_M,
   METERS_PER_DEG_LAT,
   METERS_PER_DEG_LNG,
   QUIET,
@@ -36,9 +37,6 @@ const ITEMS_PER_KIND = 5;
 
 /** 以名稱去重的類別：公車去返程站牌同名；共構車站的各系統同名。 */
 const DEDUPE_BY_NAME = new Set<Kind>(['bus', 'rail']);
-
-/** 不使用 SCAN_RADIUS_M 的類別。 */
-const RADIUS_M: Partial<Record<Kind, number>> = { rail: RAIL_SEARCH_RADIUS_M, venue: QUIET.venue.radiusM };
 
 const ROAD_CLASSES = Object.keys(QUIET.roads) as RoadClass[];
 const ROAD_REACH_M = Math.max(...ROAD_CLASSES.map((road) => QUIET.roads[road].zeroAtM));
@@ -121,7 +119,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
   function findNearby(p: LatLng): Map<Kind, NearbyItem[]> {
     const groups = new Map<Kind, NearbyItem[]>();
     for (const item of neighbors(p, RAIL_SEARCH_RADIUS_M)) {
-      if (item.distanceM > (RADIUS_M[item.kind] ?? SCAN_RADIUS_M)) continue;
+      if (item.distanceM > (KIND_RADIUS_M[item.kind] ?? SCAN_RADIUS_M)) continue;
       const group = groups.get(item.kind);
       if (!group) groups.set(item.kind, [item]);
       else if (!DEDUPE_BY_NAME.has(item.kind) || !group.some((g) => g.name === item.name)) {
@@ -158,6 +156,8 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       shopping: {
         supermarkets: count('supermarket'),
         convenienceStores: count('convenience'),
+        marketM: nearestM('market'),
+        nightMarketM: nearestM('nightMarket'),
       },
       air: pm25 === null ? null : { pm25, stationM: nearStations[0]!.distanceM },
       quiet: {
@@ -176,6 +176,8 @@ export function createEvaluator(dataset: Dataset): Evaluate {
         funeral: nearestM('funeral'),
         substation: nearestM('substation'),
         gasStation: nearestM('gasStation'),
+        powerTower: nearestM('powerTower'),
+        recycling: nearestM('recycling'),
       },
       disaster: hazard,
     };

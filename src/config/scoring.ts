@@ -75,13 +75,19 @@ export const TRANSIT = {
 /**
  * 分數 = supermarket.points * saturate(500m 內超市數, cap)
  *      + convenience.points * saturate(500m 內便利商店數, cap)
+ *      + 市場
  *
- * 上限原為 3 與 8，車站 500m 內有 34% 的方格滿分，11 間與 47 間便利商店也同分。
- * 改為 4 與 15 後，滿分的方格降為 17%。
+ * - 市場 = market 與 nightMarket 兩者取較高的一項：points * decay(最近一處距離, fullWithinM, zeroAtM)。
+ *   許多市場白天是菜市場、晚上是夜市，相加會重複計算。
+ *   夜市以熟食為主，買不到日常食材，因此分數較低。夜市同時會扣安靜程度，兩者不互相抵銷。
+ * - 超市不含特力屋、五金行等非食品賣場，清單見 src/config/places.ts。
+ * - 超市與便利商店的上限原為 3 與 8，車站附近有 34% 滿分；改為 4 與 15 後降為 17%。
  */
 export const SHOPPING = {
-  supermarket: { points: 55, cap: 4 },
-  convenience: { points: 45, cap: 15 },
+  supermarket: { points: 40, cap: 4 },
+  convenience: { points: 35, cap: 15 },
+  market: { points: 25, fullWithinM: 300, zeroAtM: SCAN_RADIUS_M },
+  nightMarket: { points: 15, fullWithinM: 300, zeroAtM: SCAN_RADIUS_M },
 } as const;
 
 // ---------------------------------------------------------------- 3. 空氣品質
@@ -150,6 +156,7 @@ export const QUIET = {
 /**
  * 分數 = 100 - Σ 各類 maxPenalty * decay(該類最近一處的距離, fullWithinM, zeroAtM)
  *
+ * - 電塔只看輸電鐵塔的位置，不看電線；回收場的資料可能不完整，所以兩者只在近處小幅扣分。
  * - 每類只看最近一處，同類多處不重複扣分。各類合計超過 100 時為 0 分。
  * - 分數保留絕對意義：附近沒有這些設施就接近滿分，不為了拉開分布而調低。
  *   生活圈約九成在 80 分以上，要比較高低請看相對排名。
@@ -161,7 +168,17 @@ export const NUISANCE = {
   funeral: { maxPenalty: 30, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
   substation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },
   gasStation: { maxPenalty: 15, fullWithinM: 50, zeroAtM: SCAN_RADIUS_M },
+  powerTower: { maxPenalty: 10, fullWithinM: 30, zeroAtM: 150 },
+  recycling: { maxPenalty: 8, fullWithinM: 50, zeroAtM: 200 },
 } as const;
+
+/** 不使用 SCAN_RADIUS_M 的類別：只找影響範圍內的設施，明細也只列這些。 */
+export const KIND_RADIUS_M: Partial<Record<string, number>> = {
+  rail: RAIL_SEARCH_RADIUS_M,
+  venue: QUIET.venue.radiusM,
+  powerTower: NUISANCE.powerTower.zeroAtM,
+  recycling: NUISANCE.recycling.zeroAtM,
+};
 
 // ---------------------------------------------------------------- 6. 災害安全
 

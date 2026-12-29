@@ -9,6 +9,7 @@ import { unpackCells, unpackLines, unpackPoints } from '../../src/lib/packed.ts'
 import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { readFileSync } from 'node:fs';
+import { missingMarkets } from './markets.ts';
 import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
@@ -226,6 +227,14 @@ test('the night market missing from osm.json is added once, as one place', () =>
   const same = (name: string, east: number) => ({ kind: 'nightMarket', name, ...offsetM(added[0]!, east, 0) });
   assert.deepEqual(add([same('新莊廟街觀光夜市', 100)]), [], 'already in osm.json');
   assert.equal(add([same('新莊廟街夜市', 5000)]).length, added.length, 'the same name far away is another place');
+});
+
+test('markets missing from OSM are added once, and skipped when OSM has them', () => {
+  const { markets } = JSON.parse(readFileSync('scripts/data/markets.json', 'utf8')) as { markets: { name: string; lat: number; lng: number }[] };
+  assert.equal(missingMarkets([], markets).length, markets.length);
+  const existing: RawOsmPoint = { kind: 'market', name: '別的寫法', ...offsetM(markets[0]!, 60, 0) };
+  assert.equal(missingMarkets([existing], markets).length, markets.length - 1);
+  assert.equal(missingMarkets([{ ...existing, kind: 'nightMarket' }], markets).length, markets.length);
 });
 
 test('landfills are sampled along the edge and inside, one numbered place each', () => {

@@ -14,7 +14,7 @@ test('every axis is scored from the nearby facilities', () => {
   assert.equal(evaluation.inputs.transit.busStops, 2);
   assert.deepEqual(evaluation.scores, {
     transit: 57, // 50 + 30 × grow(2, 25) + 20 × grow(1, 20)
-    shopping: 17, // 55/4 + 45/15
+    shopping: 12, // 40/4 + 35/15
     air: 69, // 12 與 15 依 1/2000² 與 1/9000² 加權，約 12.14
     quiet: 76, // 100 − 30 × (200 − 90) / 170 − 30 × 1/6
     nuisance: 97, // 15 × (500 − 400) / 450

@@ -85,6 +85,13 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     ...OGDL,
   },
   {
+    use: '傳統市場名單（用來補 OpenStreetMap 的缺漏）',
+    agency: '臺北市市場處',
+    dataset: '臺北市公有零售市場',
+    version: '2026-12-29 查閱',
+    ...OGDL,
+  },
+  {
     use: '行政區租金',
     agency: '內政部',
     dataset: '115 年上半年租金統計，表一',
@@ -100,7 +107,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     source: 'air',
   },
   {
-    use: '商店、主要道路、夜市、娛樂場所與商場、宮廟、加油站、變電所、殯葬設施、垃圾場',
+    use: '商店、傳統市場、主要道路、夜市、娛樂場所與商場、宮廟、加油站、變電所、殯葬設施、垃圾場、電塔、回收場',
     agency: 'OpenStreetMap 貢獻者',
     dataset: 'OpenStreetMap',
     version: '2026-12-28 資料',

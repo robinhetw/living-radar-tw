@@ -65,7 +65,7 @@ test('being closer to a source of noise never raises the quiet score', () => {
 });
 
 test('being closer to a facility never raises the nuisance score', () => {
-  const far = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
+  const far = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE, powerTower: NONE, recycling: NONE };
   for (const kind of Object.keys(NUISANCE) as (keyof typeof NUISANCE)[]) {
     for (let m = 0; m < 600; m += 10) {
       assert.ok(scoreNuisance({ ...far, [kind]: m })! <= scoreNuisance({ ...far, [kind]: m + 10 })!);
@@ -73,17 +73,39 @@ test('being closer to a facility never raises the nuisance score', () => {
   }
 });
 
+const noMarket = { marketM: NONE, nightMarketM: NONE };
+
+test('only the better of the traditional and the night market counts', () => {
+  const at = (marketM: number, nightMarketM: number) =>
+    scoreShopping({ supermarkets: 0, convenienceStores: 0, marketM, nightMarketM })!;
+  assert.equal(at(0, NONE), SHOPPING.market.points);
+  assert.equal(at(NONE, 0), SHOPPING.nightMarket.points);
+  assert.equal(at(0, 0), SHOPPING.market.points);
+  assert.equal(at(490, 0), SHOPPING.nightMarket.points);
+  for (let m = 0; m < 600; m += 10) {
+    assert.ok(at(m, NONE) >= at(m + 10, NONE));
+    assert.ok(at(NONE, m) >= at(NONE, m + 10));
+  }
+});
+
+test('more shops never lower the shopping score', () => {
+  for (let n = 0; n < 20; n++) {
+    const at = (supermarkets: number, convenienceStores: number) =>
+      scoreShopping({ ...noMarket, supermarkets, convenienceStores })!;
+    assert.ok(at(n + 1, 3) >= at(n, 3) && at(2, n + 1) >= at(2, n));
+  }
+});
+
 test('positive axes start at 0 and cap at 100', () => {
   assert.equal(scoreTransit({ railM: NONE, busStops: 0, youbikeStations: 0 }), 0);
   assert.equal(scoreTransit({ railM: 0, busStops: 999, youbikeStations: 999 }), 100);
   assert.equal(scoreTransit({ railM: 0, busStops: 0, youbikeStations: 0 }), TRANSIT.rail.points);
-  assert.equal(scoreShopping({ supermarkets: 0, convenienceStores: 0 }), 0);
-  assert.equal(scoreShopping({ supermarkets: 99, convenienceStores: 99 }), 100);
-  // 校正測點：劍潭站與士林站的實際數量。
-  assert.equal(scoreShopping({ supermarkets: 1, convenienceStores: 11 }), 47);
-  assert.equal(scoreShopping({ supermarkets: 2, convenienceStores: 16 }), 73);
+  assert.equal(scoreShopping({ ...noMarket, supermarkets: 0, convenienceStores: 0 }), 0);
+  assert.equal(scoreShopping({ supermarkets: 99, convenienceStores: 99, marketM: 0, nightMarketM: 0 }), 100);
+  assert.equal(scoreShopping({ ...noMarket, supermarkets: 1, convenienceStores: 11 }), 36);
+  assert.equal(scoreShopping({ ...noMarket, supermarkets: 2, convenienceStores: 16 }), 55);
   assert.equal(
-    scoreShopping({ supermarkets: SHOPPING.supermarket.cap, convenienceStores: 0 }),
+    scoreShopping({ ...noMarket, supermarkets: SHOPPING.supermarket.cap, convenienceStores: 0 }),
     SHOPPING.supermarket.points,
   );
 });
@@ -94,9 +116,9 @@ test('penalty axes start at 100 and bottom out at 0', () => {
     scoreQuiet({ roads: { expressway: 0, primary: 0, secondary: 0 }, nightMarketM: 0, venues: 99, templeM: 0 }),
     100 - QUIET.roads.expressway.maxPenalty - QUIET.nightMarket.maxPenalty - QUIET.temple.maxPenalty,
   );
-  const clear = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE };
+  const clear = { incinerator: NONE, landfill: NONE, funeral: NONE, substation: NONE, gasStation: NONE, powerTower: NONE, recycling: NONE };
   assert.equal(scoreNuisance(clear), 100);
-  assert.equal(scoreNuisance({ incinerator: 0, landfill: 0, funeral: 0, substation: 0, gasStation: 0 }), 0);
+  assert.equal(scoreNuisance({ incinerator: 0, landfill: 0, funeral: 0, substation: 0, gasStation: 0, powerTower: 0, recycling: 0 }), 0);
   assert.equal(scoreNuisance({ ...clear, funeral: 0 }), 100 - NUISANCE.funeral.maxPenalty);
 });
 
@@ -116,12 +138,12 @@ test('quiet counts only the worst road and the larger of the two crowds', () => 
 test('any missing source makes the whole axis null, never 0', () => {
   assert.equal(scoreTransit({ railM: 0, busStops: null, youbikeStations: 5 }), null);
   assert.equal(scoreTransit({ railM: null, busStops: 5, youbikeStations: 5 }), null);
-  assert.equal(scoreShopping({ supermarkets: 3, convenienceStores: null }), null);
+  assert.equal(scoreShopping({ ...noMarket, supermarkets: 3, convenienceStores: null }), null);
   assert.equal(scoreAir(null), null);
   assert.equal(scoreQuiet({ ...QUIET_CLEAR, roads: null }), null);
   assert.equal(scoreQuiet({ ...QUIET_CLEAR, venues: null }), null);
   assert.equal(
-    scoreNuisance({ incinerator: null, landfill: 0, funeral: 0, substation: 0, gasStation: 0 }),
+    scoreNuisance({ incinerator: null, landfill: 0, funeral: 0, substation: 0, gasStation: 0, powerTower: 0, recycling: 0 }),
     null,
   );
   assert.equal(scoreDisaster(null), null);

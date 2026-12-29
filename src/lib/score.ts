@@ -52,15 +52,16 @@ export function scoreTransit(input: {
   );
 }
 
-export function scoreShopping(input: {
-  supermarkets: number | null;
-  convenienceStores: number | null;
-}): Score {
-  const { supermarkets, convenienceStores } = input;
-  if (supermarkets === null || convenienceStores === null) return null;
+export function scoreShopping(input: AxisInputs['shopping']): Score {
+  const { supermarkets, convenienceStores, marketM, nightMarketM } = input;
+  if (supermarkets === null || convenienceStores === null || marketM === null || nightMarketM === null) return null;
   return finish(
     SHOPPING.supermarket.points * saturate(supermarkets, SHOPPING.supermarket.cap) +
-      SHOPPING.convenience.points * saturate(convenienceStores, SHOPPING.convenience.cap),
+      SHOPPING.convenience.points * saturate(convenienceStores, SHOPPING.convenience.cap) +
+      Math.max(
+        SHOPPING.market.points * falloff(marketM, SHOPPING.market),
+        SHOPPING.nightMarket.points * falloff(nightMarketM, SHOPPING.nightMarket),
+      ),
   );
 }
 

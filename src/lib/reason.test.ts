@@ -11,7 +11,7 @@ import { scoreInputs } from './score.ts';
 const FAR = Infinity;
 const base: AxisInputs = {
   transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
-  shopping: { supermarkets: 3, convenienceStores: 8 },
+  shopping: { supermarkets: 3, convenienceStores: 8, marketM: 295, nightMarketM: 132 },
   air: { pm25: 10.94, stationM: 2345 },
   quiet: {
     roads: { expressway: FAR, primary: FAR, secondary: FAR },
@@ -19,7 +19,7 @@ const base: AxisInputs = {
     venues: 0,
     templeM: FAR,
   },
-  nuisance: { incinerator: FAR, landfill: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
+  nuisance: { incinerator: FAR, landfill: FAR, funeral: FAR, substation: FAR, gasStation: FAR, powerTower: FAR, recycling: FAR },
   disaster: { flood: 0, liquefaction: 2, slope: 0 },
 };
 
@@ -48,10 +48,10 @@ test('交通：有設施、部分沒有、完全沒有', () => {
 });
 
 test('採買：有與沒有', () => {
-  assert.equal(reason('shopping'), '500 公尺內有 3 間超市、8 間便利商店');
+  assert.equal(reason('shopping'), '500 公尺內有 3 間超市、8 間便利商店；最近的傳統市場 295 公尺、夜市 132 公尺');
   assert.equal(
-    reason('shopping', { supermarkets: 0, convenienceStores: 0 }),
-    '500 公尺內沒有超市與便利商店',
+    reason('shopping', { supermarkets: 0, convenienceStores: 0, marketM: FAR, nightMarketM: FAR }),
+    '500 公尺內沒有超市與便利商店；沒有傳統市場或夜市',
   );
 });
 
@@ -120,7 +120,7 @@ test('災害：未列入液化分級時照實說明，任何等級都不寫「�
 
 test('任一來源缺漏時整軸都說明不計分', () => {
   assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing('transit'));
-  assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing('shopping'));
+  assert.equal(reason('shopping', { ...base.shopping, supermarkets: null }), missing('shopping'));
   assert.equal(reason('quiet', { ...base.quiet, roads: null }), missing('quiet'));
   assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing('nuisance'));
   assert.equal(reason('disaster', null), missing('disaster'));

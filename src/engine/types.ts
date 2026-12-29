@@ -13,6 +13,7 @@ export const KINDS = [
   'youbike',
   'supermarket',
   'convenience',
+  'market',
   'mainRoad',
   'nightMarket',
   'venue',
@@ -22,6 +23,8 @@ export const KINDS = [
   'funeral',
   'substation',
   'gasStation',
+  'powerTower',
+  'recycling',
   'airStation',
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -36,6 +39,7 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   youbike: 'youbike',
   supermarket: 'osm',
   convenience: 'osm',
+  market: 'osm',
   mainRoad: 'osm',
   nightMarket: 'osm',
   venue: 'osm',
@@ -45,6 +49,8 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   funeral: 'osm',
   substation: 'osm',
   gasStation: 'osm',
+  powerTower: 'osm',
+  recycling: 'osm',
   airStation: 'air',
 };
 
@@ -59,14 +65,17 @@ export const OSM_KINDS = [
   'substation',
   'funeral',
   'landfill',
+  'market',
+  'powerTower',
+  'recycling',
 ] as const satisfies readonly Kind[];
 
 /** 明細依軸分組；同一軸內依此順序顯示。 */
 export const AXIS_KINDS = {
   transit: ['rail', 'bus', 'youbike'],
-  shopping: ['supermarket', 'convenience'],
+  shopping: ['supermarket', 'convenience', 'market', 'nightMarket'],
   quiet: ['mainRoad', 'nightMarket', 'venue', 'temple'],
-  nuisance: ['incinerator', 'landfill', 'funeral', 'substation', 'gasStation'],
+  nuisance: ['incinerator', 'landfill', 'funeral', 'substation', 'gasStation', 'powerTower', 'recycling'],
 } as const satisfies Partial<Record<AxisId, readonly Kind[]>>;
 export type FacilityAxis = keyof typeof AXIS_KINDS;
 
@@ -149,7 +158,12 @@ export type Ranks = Record<AxisId, Rank | null>;
 /** 計分的輸入，隨分數一起回傳供評分原因使用。null 為缺漏，距離 Infinity 為範圍內沒有。 */
 export interface AxisInputs {
   transit: { railM: number | null; busStops: number | null; youbikeStations: number | null };
-  shopping: { supermarkets: number | null; convenienceStores: number | null };
+  shopping: {
+    supermarkets: number | null;
+    convenienceStores: number | null;
+    marketM: number | null;
+    nightMarketM: number | null;
+  };
   /** pm25 為各站近 12 個月平均依距離加權的結果。 */
   air: { pm25: number; stationM: number } | null;
   quiet: {

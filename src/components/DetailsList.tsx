@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
 import { TRANSIT_CREDIT } from '../config/credits';
-import { AQI_UNAVAILABLE, FAULT_NOTE, FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT, SLOPE_TEXT } from '../config/labels';
-import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
+import { AQI_UNAVAILABLE, FAULT_NOTE, FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT, RECYCLING_NOTE, SLOPE_TEXT } from '../config/labels';
+import { KIND_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
 import type {
   AirDetail,
   FacilityDetail,
@@ -55,7 +55,7 @@ function penaltyText(points: number): string {
 /** 類別標題旁的說明：範圍、數量，以及安靜軸各項實際扣了多少。 */
 function groupNote({ kind, total, items, penalty }: KindGroup): string {
   if (kind === 'mainRoad') return total > 0 ? `只計影響最大的一條，${penaltyText(penalty!)}` : '附近沒有';
-  const radius = { rail: RAIL_SEARCH_RADIUS_M, venue: QUIET.venue.radiusM }[kind as string] ?? SCAN_RADIUS_M;
+  const radius = KIND_RADIUS_M[kind] ?? SCAN_RADIUS_M;
   const notes = [`${radius}m 內 ${total} 處`];
   if (total > items.length) notes.push(`列出最近 ${items.length} 處`);
   if (penalty !== undefined && total > 0) {
@@ -73,7 +73,7 @@ function Facilities({ axis, detail, ...selection }: Selection & { axis: AxisId; 
       <EmptyState kind="none">周邊尚無設施</EmptyState>
     ) : (
       <EmptyState kind="clear">
-        {axis === 'quiet' ? '影響範圍' : `${SCAN_RADIUS_M}m `}內無記錄，表現良好
+        影響範圍內無記錄，表現良好
       </EmptyState>
     );
   }
@@ -168,6 +168,7 @@ export default function DetailsList({ detail, ...selection }: Props) {
           ) : (
             <Facilities axis={axis.id} detail={detail[axis.id]} {...selection} />
           )}
+          {axis.id === 'nuisance' && <p className="muted">{RECYCLING_NOTE}</p>}
           {axis.id === 'transit' && <p className="muted">資料來源：{TRANSIT_CREDIT}</p>}
         </div>
       ))}

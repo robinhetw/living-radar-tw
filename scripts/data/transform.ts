@@ -90,6 +90,9 @@ export const OSM_SOURCE_KINDS: Record<OsmPlaceKind, readonly string[]> = {
   substation: ['substation'],
   funeral: ['funeral'],
   landfill: ['landfill'],
+  market: ['market'],
+  powerTower: ['powerTower'],
+  recycling: ['recycling'],
 };
 
 /** 某一類的點位。同一處的取樣點共用一個帶編號的名稱，因此名稱只存一次。 */

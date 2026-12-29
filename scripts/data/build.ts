@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { isMislabelled } from '../../src/config/places.ts';
-import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
+import { KIND_RADIUS_M, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../../src/config/scoring.ts';
 import type { LatLng } from '../../src/lib/geo.ts';
 import { GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import type { NamedPoint } from '../../src/lib/packed.ts';
@@ -18,6 +18,7 @@ import { clipToSearchArea } from './clip.ts';
 import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { landfillPoints, type Landfill } from './landfills.ts';
 import { atLeast } from './limits.ts';
+import { missingMarkets } from './markets.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
 import { buildRoads, type RawRoadPoint } from './roads.ts';
@@ -125,6 +126,8 @@ if (existsSync(RAW_OSM)) {
   const places = raw.points.filter((p) => !isRoad(p) && !isMislabelled(p.kind, p.name));
   const { markets } = readJson<{ markets: NightMarket[] }>('scripts/data/night-markets.json');
   places.push(...supplementNightMarkets(places, markets));
+  const roster = readJson<{ markets: NamedPoint[] }>('scripts/data/markets.json').markets;
+  places.push(...missingMarkets(places, roster));
   const { sites } = readJson<{ sites: Landfill[] }>('scripts/data/landfills.json');
   places.push(...landfillPoints(sites, 1 + places.reduce((max, p) => Math.max(max, p.place ?? 0), 0)));
   const kinds = new Set<string>(Object.values(OSM_SOURCE_KINDS).flat());
@@ -134,7 +137,7 @@ if (existsSync(RAW_OSM)) {
     sourceTimestamp: raw.sourceTimestamp,
     points: Object.fromEntries(
       OSM_KINDS.map((kind) => {
-        const points = osmPoints(clip(places, kind === 'venue' ? QUIET.venue.radiusM : SCAN_RADIUS_M), kind);
+        const points = osmPoints(clip(places, KIND_RADIUS_M[kind] ?? SCAN_RADIUS_M), kind);
         return [kind, packPoints(atLeast(kind, points, groupPlaces(points).length))];
       }),
     ) as OsmFile['points'],

@@ -42,11 +42,16 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `${rail}，${others}`;
     }
     case 'shopping': {
-      const { supermarkets, convenienceStores } = inputs.shopping;
-      return counts([
+      const { supermarkets, convenienceStores, marketM, nightMarketM } = inputs.shopping;
+      const stores = counts([
         [supermarkets!, '間', KIND_NAMES.supermarket],
         [convenienceStores!, '間', KIND_NAMES.convenience],
       ]);
+      const markets = [
+        Number.isFinite(marketM) && `${KIND_NAMES.market} ${meters(marketM!)}`,
+        Number.isFinite(nightMarketM) && `${KIND_NAMES.nightMarket} ${meters(nightMarketM!)}`,
+      ].filter(Boolean);
+      return markets.length > 0 ? `${stores}；最近的${markets.join('、')}` : `${stores}；沒有${KIND_NAMES.market}或${KIND_NAMES.nightMarket}`;
     }
     case 'air': {
       const { pm25, stationM } = inputs.air!;

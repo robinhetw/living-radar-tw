@@ -8,7 +8,7 @@ import { isDrawerLayout } from '../lib/layout';
 /** 災害軸以網格計算，地圖上沒有對應的點。主要道路畫成線，其餘是點。 */
 const ITEMS: Partial<Record<AxisId, readonly [kind: Kind, label: string][]>> = {
   transit: [['rail', '車站'], ['bus', '公車'], ['youbike', 'YouBike']],
-  shopping: [['supermarket', '超市'], ['convenience', '便利商店']],
+  shopping: [['supermarket', '超市'], ['convenience', '便利商店'], ['market', '市場']],
   air: [['airStation', '測站']],
   quiet: [
     ['mainRoad', '道路（線）'],
@@ -22,6 +22,8 @@ const ITEMS: Partial<Record<AxisId, readonly [kind: Kind, label: string][]>> = {
     ['funeral', '殯葬'],
     ['substation', '變電所'],
     ['gasStation', '加油站'],
+    ['powerTower', '電塔'],
+    ['recycling', '回收場'],
   ],
 };
 

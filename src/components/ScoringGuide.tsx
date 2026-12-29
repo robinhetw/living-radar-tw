@@ -1,5 +1,5 @@
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
-import { FAULT_NOTE, FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, RANKING_NOTE, ROAD_NAMES, SLOPE_TEXT } from '../config/labels';
+import { FAULT_NOTE, FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, RANKING_NOTE, RECYCLING_NOTE, ROAD_NAMES, SLOPE_TEXT } from '../config/labels';
 import {
   AIR,
   DISASTER,
@@ -73,8 +73,13 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
   },
   shopping: {
     intro: '從 0 分往上加，附近商店越多越高。',
-    rules: [upTo(SHOPPING.supermarket, '間', '超市'), upTo(SHOPPING.convenience, '間', '便利商店')],
-    limit: '不計入傳統市場與其他商店。店家資料可能缺漏或過時。',
+    rules: [
+      upTo(SHOPPING.supermarket, '間', '超市'),
+      upTo(SHOPPING.convenience, '間', '便利商店'),
+      `市場只計較高的一項，都只看最近的一處：${KIND_NAMES.market}最高 ${SHOPPING.market.points} 分（${SHOPPING.market.fullWithinM} 公尺內滿分，${SHOPPING.market.zeroAtM} 公尺以上不加分）；${KIND_NAMES.nightMarket}最高 ${SHOPPING.nightMarket.points} 分（${SHOPPING.nightMarket.fullWithinM} 公尺內滿分，${SHOPPING.nightMarket.zeroAtM} 公尺以上不加分）。`,
+    ],
+    limit:
+      '夜市以熟食為主，所以分數比傳統市場低；它同時會扣安靜程度。超市不含特力屋、五金行、藥妝等非食品賣場。店家與市場的資料可能缺漏或過時，也沒有考慮市場的營業時間與規模。',
   },
   air: {
     intro: '用環境部測站近 12 個月的 PM2.5 平均換算，濃度越低分數越高。',
@@ -99,7 +104,7 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
     rules: (Object.keys(NUISANCE) as (keyof typeof NUISANCE)[]).map((kind) =>
       penalty(NUISANCE[kind], KIND_NAMES[kind]),
     ),
-    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大部分地方附近都沒有這些設施，所以高分很常見。垃圾場是人工核對的名單，已停用並改成公園的不列入，清潔隊隊部也不算。大型墓地與垃圾場從範圍邊緣計算距離。',
+    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大部分地方附近都沒有這些設施，所以高分很常見。垃圾場是人工核對的名單，已停用並改成公園的不列入，清潔隊隊部也不算。大型墓地與垃圾場從範圍邊緣計算距離。電塔只看輸電鐵塔的位置，不看電線經過哪裡。' + RECYCLING_NOTE,
   },
   disaster: {
     intro: `從 100 分往下扣，只看所選位置所在的 100 公尺方格。同時有幾種災害時，最重的一項全扣，其餘只扣 ${DISASTER.otherShare * 100}%。`,

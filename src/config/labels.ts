@@ -7,6 +7,7 @@ export const KIND_NAMES: Record<Kind, string> = {
   youbike: 'YouBike 站',
   supermarket: '超市',
   convenience: '便利商店',
+  market: '傳統市場',
   mainRoad: '主要道路',
   nightMarket: '夜市',
   venue: '娛樂場所與商場',
@@ -16,6 +17,8 @@ export const KIND_NAMES: Record<Kind, string> = {
   funeral: '殯葬設施',
   substation: '變電所',
   gasStation: '加油站',
+  powerTower: '電塔',
+  recycling: '回收場',
   airStation: '空氣品質測站',
 };
 
@@ -48,6 +51,8 @@ export const SLOPE_TEXT = [
 
 /** 顯示相對排名的地方必須附上比較對象。 */
 export const RANKING_NOTE = `「優於」是和雙北生活圈的取樣點相比：每 ${RANKING.stepM} 公尺一點，只算 ${SCAN_RADIUS_M} 公尺內有 ${RANKING.minConvenience} 間以上便利商店的地方。以面積計算，不是人口。`;
+
+export const RECYCLING_NOTE = '回收場取自 OpenStreetMap，民間回收場大多沒有登錄，資料可能不完整。';
 
 export const FAULT_NOTE = '未納入活動斷層，不代表沒有斷層風險。';
 
