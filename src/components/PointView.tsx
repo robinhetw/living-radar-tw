@@ -15,6 +15,8 @@ type Props = {
   point: PointId;
   position: LatLng;
   name: string;
+  /** 名稱只來自連結，任何人都能改寫，因此要標示，也不當成常用地點的預設名稱。 */
+  isLinkedName: boolean;
   state: PointState;
   isSaved: boolean;
   onSave: (name: string) => boolean;
@@ -24,7 +26,7 @@ type Props = {
 };
 
 export default function PointView(props: Props) {
-  const { point, position, name, state, selectedId, onSelect } = props;
+  const { point, position, name, isLinkedName, state, selectedId, onSelect } = props;
   const { evaluation, committed } = state;
   const scored = evaluation?.status === 'ok' ? evaluation : null;
   const scores = scored?.scores ?? null;
@@ -36,11 +38,12 @@ export default function PointView(props: Props) {
         <div>
           <p className="place-name">{name}</p>
           {formatPosition(position) !== name && <p className="muted">{formatPosition(position)}</p>}
+          {isLinkedName && <p className="muted">名稱來自連結，未經查證</p>}
         </div>
         {detail && !state.isLive && isSettled(position, state) && (
           <SavePlace
             key={formatPosition(position)}
-            name={name}
+            name={isLinkedName ? detail.district.name : name}
             isSaved={props.isSaved}
             onSave={props.onSave}
             onRemove={props.onRemove}

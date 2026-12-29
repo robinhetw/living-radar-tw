@@ -3,9 +3,10 @@ import type { PointId } from '../config/axes.ts';
 import { GEOCODER_ENABLED } from '../config/geocoder.ts';
 import type { PointState } from '../engine/useEngine.ts';
 import type { LatLng } from './geo.ts';
+import type { UrlPoint } from './urlState.ts';
 import { nominatim } from './nominatim.ts';
 import { findSaved, type SavedPlace } from './savedPlaces.ts';
-import { chooseName, formatPosition, needsRoadName } from './pointName.ts';
+import { chooseName, formatPosition, needsRoadName, presetName } from './pointName.ts';
 
 /** 地點停留這麼久才查路名；以方向鍵連續移動時只查最後的位置。 */
 const SETTLE_MS = 600;
@@ -19,9 +20,13 @@ export function usePlaceNames(
   states: Record<PointId, PointState>,
   saved: readonly SavedPlace[],
   isSearching: boolean,
+  /** 開啟頁面時網址帶的地點。名稱可能是任何人寫的，因此與查到的地名分開，只供顯示與放回網址。 */
+  opened: UrlPoint | null,
 ) {
   /** 空字串表示查過了，但沒有適合的路名。 */
   const [known, setKnown] = useState<ReadonlyMap<string, string>>(new Map());
+  const linkedName = (position: LatLng) =>
+    opened?.name && formatPosition(opened) === formatPosition(position) ? opened.name : undefined;
   /** 這次開啟頁面後曾是常用地點的位置；刪除或由其他分頁清除後仍保留。 */
   const everSaved = useRef(new Set<string>()).current;
   for (const place of saved) everSaved.add(formatPosition(place));
@@ -30,7 +35,11 @@ export function usePlaceNames(
 
   function useLookup(position: LatLng, state: PointState) {
     const key = formatPosition(position);
-    const isNeeded = GEOCODER_ENABLED && !isSearching && needsRoadName(position, state, known, everSaved);
+    const isNeeded =
+      GEOCODER_ENABLED &&
+      !isSearching &&
+      linkedName(position) === undefined &&
+      needsRoadName(position, state, known, everSaved);
     useEffect(() => {
       if (!isNeeded) return;
       const controller = new AbortController();
@@ -50,12 +59,28 @@ export function usePlaceNames(
   useLookup(points.A, states.A);
   useLookup(points.B, states.B);
 
+  /** 可以放進網址的名稱：搜尋、查路名或連結得到的，不含常用地點的自訂名稱。車站不需要。 */
+  const publicName = (position: LatLng) =>
+    presetName(position) === undefined
+      ? known.get(formatPosition(position)) || linkedName(position)
+      : undefined;
+
   const nameOf = (point: PointId) =>
-    chooseName(
-      points[point],
-      states[point],
-      known.get(formatPosition(points[point])),
-      findSaved(saved, points[point])?.name,
+    chooseName(points[point], states[point], publicName(points[point]), findSaved(saved, points[point])?.name);
+  /** 目前顯示的名稱是不是只來自連結。 */
+  const isLinked = (point: PointId) => {
+    const name = linkedName(points[point]);
+    return (
+      name !== undefined &&
+      !known.get(formatPosition(points[point])) &&
+      !findSaved(saved, points[point]) &&
+      nameOf(point) === name
     );
-  return { names: { A: nameOf('A'), B: nameOf('B') }, remember };
+  };
+  return {
+    names: { A: nameOf('A'), B: nameOf('B') },
+    linked: { A: isLinked('A'), B: isLinked('B') },
+    publicName,
+    remember,
+  };
 }

@@ -184,3 +184,53 @@ test('buildShareUrl refuses points that could not round-trip', () => {
     assert.throws(() => buildShareUrl(BASE, p), RangeError);
   }
 });
+
+const nameOf = (value: string) => parseUrlState(`?${VALID}&name=${value}`)?.name;
+const namePart = (name: string) => buildShareUrl('', POINT, name).split('&name=')[1];
+
+test('a place name round-trips next to the coordinates', () => {
+  for (const name of [
+    '大安區復興南路一段390號', '士林夜市・士林區', '7-ELEVEN 大安門市・大安區', '台大醫院（公館院區）・中正區',
+    "Peter's Café (本店)・大安區", '敦化北路199巷5之1號', 'ジュンク堂・中山區', '國立臺灣大學…・大安區',
+  ]) {
+    const url = buildShareUrl(BASE, POINT, name);
+    assert.match(url, /^[\w:/.?=&%-]+$/, 'only characters that chat apps keep inside a link');
+    assert.deepEqual(parseUrlState(new URL(url).search), { ...POINT, name });
+  }
+  assert.equal(buildShareUrl(BASE, POINT, ''), `${BASE}?lat=25.0478&lng=121.5170`);
+});
+
+test('an invalid name is ignored and the coordinates still work', () => {
+  const bad = [
+    '', ' ', '・', '<img src=x>', '"大安區"', 'https://example.com', '//example', 'www.example.com', 'example.com',
+    'example。com', 'example．ｃｏｍ', '請看 example. com', 'a@b', 'javascript:alert(1)', '大安區\u202e號', '大安\u200b區',
+    '大安\u2066區', '大安區\u0000', '大安\u0007區', '\u3164\u3164', '\u115f', '大安區\ufeff路', '大安\u00ad區', '大安區\u{e0041}',
+    'שלום', 'مرحبا', '大安區\u0301\u0301\u0301\u0301', '最安全😀', '大'.repeat(31), 'a'.repeat(271),
+  ];
+  for (const name of bad) {
+    assert.deepEqual(parseUrlState(`?${VALID}&name=${encodeURIComponent(name)}`), POINT, JSON.stringify(name));
+    assert.equal(namePart(name), undefined, JSON.stringify(name));
+  }
+  // 編碼錯誤、在中間被截斷、重複，或只有參數名稱。
+  for (const raw of ['name=%', 'name=%E5%A4', 'name=%E5%A4%A7%E5', 'name=%FF', 'name=a&name=b', 'name', 'name=']) {
+    assert.deepEqual(parseUrlState(`?${VALID}&${raw}`), POINT, raw);
+  }
+  // 只有名稱沒有座標、座標無效，或指定車站時，名稱沒有作用。
+  assertAllNull(['?name=%E5%A4%A7', '?lat=99&lng=121.5170&name=a', '?lat=25.0478&name=a']);
+  assert.deepEqual(parseUrlState('?preset=ximen&name=a'), { lat: 25.0421, lng: 121.5081, preset: 'ximen' });
+});
+
+test('whitespace is collapsed', () => {
+  assert.equal(nameOf(encodeURIComponent('  大安區\n\t復興南路  ')), '大安區 復興南路');
+  assert.equal(namePart('大安區 　 路'), encodeURIComponent('大安區 路'));
+});
+
+test('the longest name still leaves room for a Facebook parameter', () => {
+  const longest = '大'.repeat(30);
+  assert.equal(nameOf(namePart(longest)!), longest);
+  const query = buildShareUrl('', POINT, longest).slice(1);
+  assert.equal(query.length, 300);
+  const shared = `?${query}&fbclid=${'a'.repeat(200)}`;
+  assert.ok(shared.length - 1 <= 512);
+  assert.deepEqual(parseUrlState(shared), { ...POINT, name: longest });
+});
