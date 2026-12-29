@@ -13,10 +13,15 @@ export function isSettled(position: LatLng, { committed }: PointState): boolean 
   return committed?.position.lat === lat && committed.position.lng === lng;
 }
 
-/** 依序為站名、查到的地名、行政區、座標。拖曳中的分數不屬於原本的地點，因此不顯示地名。 */
-export function chooseName(position: LatLng, state: PointState, found: string | undefined): string {
+/** 依序為常用地點的名稱、站名、查到的地名、行政區、座標。拖曳中的分數不屬於原本的地點，因此不顯示地名。 */
+export function chooseName(
+  position: LatLng,
+  state: PointState,
+  found: string | undefined,
+  saved?: string,
+): string {
   if (state.isLive) return '移動中…';
-  const name = presetName(position) ?? found;
+  const name = saved ?? presetName(position) ?? found;
   if (name) return name;
   return (isSettled(position, state) && state.committed?.detail?.district.name) || formatPosition(position);
 }

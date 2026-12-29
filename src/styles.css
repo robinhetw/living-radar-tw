@@ -605,15 +605,18 @@ button {
   border: 1px solid var(--line);
 }
 
+.share-fallback p,
 .share-fallback label {
   flex-basis: 100%;
 }
 
-.share-fallback input {
+.share-fallback input,
+.save-place input {
   flex: 1;
   min-width: 0;
   min-height: var(--touch);
   padding: 0 10px;
+  font-size: 1rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-small);
 }
@@ -738,9 +741,33 @@ button {
 
 .place-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
+}
+
+/* 按鈕靠右；展開成表單時換到下一行。 */
+.place-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.save-place {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 空間不足時輸入框自成一行。 */
+.save-place input {
+  flex-basis: 10em;
+}
+
+.save-place label {
+  flex-basis: 100%;
+  font-size: 0.875rem;
 }
 
 .place-name {

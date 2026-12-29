@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AXES, OUTSIDE_TEXT, type PointId } from '../config/axes';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
+import { findSaved, type SavedPlace } from '../lib/savedPlaces';
 import CompareView from './CompareView';
 import PointSwitch from './PointSwitch';
 import PointView from './PointView';
@@ -18,6 +19,10 @@ type Props = {
   onActivePointChange: (point: PointId) => void;
   /** 移動目前編輯的地點。 */
   onJump: (position: LatLng) => void;
+  saved: readonly SavedPlace[];
+  /** 儲存或改名目前編輯的地點。 */
+  onSave: (name: string) => boolean;
+  onRemove: () => boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   comparing: boolean;
@@ -89,7 +94,12 @@ export default function SidePanel(props: Props) {
 
       {/* key：切換檢視時重建捲動區，兩種檢視都從頂端開始。 */}
       <div key={comparing ? 'compare' : 'point'} className="panel-body" id="panel-body">
-        <QuickJump point={activePoint} position={points[activePoint]} onJump={props.onJump} />
+        <QuickJump
+          point={activePoint}
+          position={points[activePoint]}
+          saved={props.saved}
+          onJump={props.onJump}
+        />
         {comparing ? (
           <CompareView activePoint={activePoint} names={names} states={states} />
         ) : (
@@ -98,6 +108,9 @@ export default function SidePanel(props: Props) {
             position={points[activePoint]}
             name={names[activePoint]}
             state={states[activePoint]}
+            isSaved={findSaved(props.saved, points[activePoint]) !== undefined}
+            onSave={props.onSave}
+            onRemove={props.onRemove}
             selectedId={props.selectedId}
             onSelect={props.onSelect}
           />

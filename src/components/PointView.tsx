@@ -1,11 +1,12 @@
 import { AXES, type PointId } from '../config/axes';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
-import { formatPosition } from '../lib/pointName';
+import { formatPosition, isSettled } from '../lib/pointName';
 import { axisReason } from '../lib/reason';
 import DetailsList from './DetailsList';
 import OutsideNotice from './OutsideNotice';
 import RentCard from './RentCard';
+import SavePlace from './SavePlace';
 import ScoreLevel from './ScoreLevel';
 import ScoreRadar from './ScoreRadar';
 import ScoreValue from './ScoreValue';
@@ -15,11 +16,15 @@ type Props = {
   position: LatLng;
   name: string;
   state: PointState;
+  isSaved: boolean;
+  onSave: (name: string) => boolean;
+  onRemove: () => boolean;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
 };
 
-export default function PointView({ point, position, name, state, selectedId, onSelect }: Props) {
+export default function PointView(props: Props) {
+  const { point, position, name, state, selectedId, onSelect } = props;
   const { evaluation, committed } = state;
   const scored = evaluation?.status === 'ok' ? evaluation : null;
   const scores = scored?.scores ?? null;
@@ -32,6 +37,15 @@ export default function PointView({ point, position, name, state, selectedId, on
           <p className="place-name">{name}</p>
           {formatPosition(position) !== name && <p className="muted">{formatPosition(position)}</p>}
         </div>
+        {detail && !state.isLive && isSettled(position, state) && (
+          <SavePlace
+            key={formatPosition(position)}
+            name={name}
+            isSaved={props.isSaved}
+            onSave={props.onSave}
+            onRemove={props.onRemove}
+          />
+        )}
       </div>
       {evaluation?.status === 'outside' ? (
         <OutsideNotice />

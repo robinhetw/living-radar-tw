@@ -10,8 +10,9 @@ const state = (position: object, detail: object | null, isLive = false) =>
 const DAAN = { district: { city: '台北市', name: '大安區' } };
 const settled = state({ lat: 25.0337, lng: 121.5434 }, DAAN);
 
-test('名稱依序為站名、查到的地名、行政區、座標', () => {
+test('名稱依序為常用名稱、站名、查到的地名、行政區、座標', () => {
   assert.equal(chooseName({ lat: 25.0478, lng: 121.517 }, settled, '別的名稱'), '台北車站');
+  assert.equal(chooseName({ lat: 25.0478, lng: 121.517 }, settled, '別的名稱', '公司'), '公司');
   assert.equal(chooseName(here, settled, '大安區信義路三段'), '大安區信義路三段');
   assert.equal(chooseName(here, settled, ''), '大安區');
   assert.equal(chooseName(here, settled, undefined), '大安區');
