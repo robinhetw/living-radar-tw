@@ -205,14 +205,14 @@ test('an invalid name is ignored and the coordinates still work', () => {
     '', ' ', '・', '<img src=x>', '"大安區"', 'https://example.com', '//example', 'www.example.com', 'example.com',
     'example。com', 'example．ｃｏｍ', '請看 example. com', 'a@b', 'javascript:alert(1)', '大安區\u202e號', '大安\u200b區',
     '大安\u2066區', '大安區\u0000', '大安\u0007區', '\u3164\u3164', '\u115f', '大安區\ufeff路', '大安\u00ad區', '大安區\u{e0041}',
-    'שלום', 'مرحبا', '大安區\u0301\u0301\u0301\u0301', '最安全😀', '大'.repeat(31), 'a'.repeat(271),
+    'שלום', 'مرحبا', '大安區\u0301\u0301\u0301\u0301', '最安全😀', '1.1.1.1', '25.0330, 121.5654', 'example.\u0301com', '大'.repeat(31), 'a'.repeat(271),
   ];
   for (const name of bad) {
     assert.deepEqual(parseUrlState(`?${VALID}&name=${encodeURIComponent(name)}`), POINT, JSON.stringify(name));
     assert.equal(namePart(name), undefined, JSON.stringify(name));
   }
   // 編碼錯誤、在中間被截斷、重複，或只有參數名稱。
-  for (const raw of ['name=%', 'name=%E5%A4', 'name=%E5%A4%A7%E5', 'name=%FF', 'name=a&name=b', 'name', 'name=']) {
+  for (const raw of ['name=%', 'name=%E5%A4', 'name=%E5%A4%A7%E5', 'name=%FF', 'name=a&name=b', 'name', 'name=', 'name=a&name', 'name=a&%6Eame=b', '%6Eame=%FF']) {
     assert.deepEqual(parseUrlState(`?${VALID}&${raw}`), POINT, raw);
   }
   // 只有名稱沒有座標、座標無效，或指定車站時，名稱沒有作用。

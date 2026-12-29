@@ -59,10 +59,13 @@ export function usePlaceNames(
   useLookup(points.A, states.A);
   useLookup(points.B, states.B);
 
-  /** 可以放進網址的名稱：搜尋、查路名或連結得到的，不含常用地點的自訂名稱。車站不需要。 */
+  /**
+   * 可以放進網址的名稱：搜尋、查路名或連結得到的，不含常用地點的自訂名稱。車站不需要。
+   * 常用地點只顯示自訂名稱，使用者看不到連結帶來的名稱，因此不替它再傳出去。
+   */
   const publicName = (position: LatLng) =>
     presetName(position) === undefined
-      ? known.get(formatPosition(position)) || linkedName(position)
+      ? known.get(formatPosition(position)) || (findSaved(saved, position) ? undefined : linkedName(position))
       : undefined;
 
   const nameOf = (point: PointId) =>

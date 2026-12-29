@@ -2,8 +2,9 @@ import { CALIBRATION_POINTS } from '../config/scoring.ts';
 import type { PointState } from '../engine/useEngine.ts';
 import { roundPosition, type LatLng } from './geo.ts';
 
-/** 與校正測點座標相同時的站名。 */
-export function presetName({ lat, lng }: LatLng): string | undefined {
+/** 與校正測點座標相同時的站名。點地圖得到的位置還沒捨入，先捨入再比，才會與網址一致。 */
+export function presetName(position: LatLng): string | undefined {
+  const { lat, lng } = roundPosition(position);
   return CALIBRATION_POINTS.find((p) => p.lat === lat && p.lng === lng)?.name;
 }
 

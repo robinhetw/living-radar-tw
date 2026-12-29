@@ -40,7 +40,7 @@ const MAX_ENCODED_NAME_LENGTH = 270;
  */
 const NAME = /^[\p{Script=Han}\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{M}0-9０-９ ・·ー\-－–—()（）「」『』、，,.&＆'’+＋#~～…]+$/u;
 /** 看不見的字元（例如韓文填充字元）、堆疊的附加符號，以及 example.com 之類的網域。 */
-const BAD_NAME = /\p{Default_Ignorable_Code_Point}|\p{M}{3}|\.\s*\p{L}/u;
+const BAD_NAME = /\p{Default_Ignorable_Code_Point}|\p{M}{3}|\.\s*\p{M}*\p{L}/u;
 
 /** 純十進位：不接受正負號、指數、空白、多餘的前導 0、全形數字，或缺少整數或小數位的寫法。 */
 const DECIMAL = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,15})?$/;
@@ -53,17 +53,25 @@ function inBbox(lat: number, lng: number): boolean {
   return lat >= BBOX.minLat && lat <= BBOX.maxLat && lng >= BBOX.minLng && lng <= BBOX.maxLng;
 }
 
-/** 合併空白；不合格的名稱整個不用，不嘗試修補。 */
+/** 合併空白；不合格的名稱整個不用，不嘗試修補。至少要有一個文字，純數字可能是 IP 位址或假的座標。 */
 function validName(text: string): string | undefined {
   if (text.length > MAX_ENCODED_NAME_LENGTH) return undefined;
   const name = text.replace(/\s+/g, ' ').trim();
-  if (!NAME.test(name) || BAD_NAME.test(text.normalize('NFKC')) || !/[\p{L}\p{N}]/u.test(name)) return undefined;
+  if (!NAME.test(name) || BAD_NAME.test(text.normalize('NFKC')) || !/\p{L}/u.test(name)) return undefined;
   return encodeName(name).length <= MAX_ENCODED_NAME_LENGTH ? name : undefined;
 }
 
 /** encodeURIComponent 不處理的標點也編碼；通訊軟體常把網址結尾的括號或句點切掉。 */
 function encodeName(name: string): string {
   return encodeURIComponent(name).replace(/[!'()*.~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function decode(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -74,27 +82,15 @@ function parseQuery(query: string): Map<string, string> | null {
   const params = new Map<string, string>();
   for (const part of query.split('&')) {
     if (part === '') continue;
-    if (part.startsWith('name=')) {
-      // 名稱無法解碼或出現兩次時，以空字串表示不採用。
-      let name = '';
-      try {
-        if (!params.has('name')) name = decodeURIComponent(part.slice(5));
-      } catch {
-        // 連結可能在名稱中間被截斷。
-      }
-      params.set('name', name);
+    const eq = part.indexOf('=');
+    const key = decode(eq === -1 ? part : part.slice(0, eq));
+    const value = eq === -1 ? '' : decode(part.slice(eq + 1));
+    if (key === 'name') {
+      // 名稱無法解碼（連結可能在中間被截斷）或出現兩次時，以空字串表示不採用。
+      params.set(key, params.has(key) ? '' : (value ?? ''));
       continue;
     }
-    const eq = part.indexOf('=');
-    let key: string;
-    let value: string;
-    try {
-      key = decodeURIComponent(eq === -1 ? part : part.slice(0, eq));
-      value = eq === -1 ? '' : decodeURIComponent(part.slice(eq + 1));
-    } catch {
-      return null;
-    }
-    if (params.has(key)) return null;
+    if (key === null || value === null || params.has(key)) return null;
     params.set(key, value);
   }
   return params;
