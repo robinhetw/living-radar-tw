@@ -19,6 +19,8 @@ export interface Candidate extends LatLng {
   name: string;
   house: string;
   road: string;
+  /** 名稱與完整地址，供 covers 比對；不顯示。 */
+  text: string;
   /** 回應中的行政區；不是雙北的區時為 null。 */
   district: District | null;
 }
@@ -33,8 +35,8 @@ export interface Place extends LatLng {
 }
 
 export type SearchOutcome =
-  /** isApproximate：找不到門牌，結果是路段的位置。 */
-  | { status: 'found'; places: Place[]; isApproximate: boolean }
+  /** match：完全相符、只找到路段（沒有這個門牌），或只有部分文字相符。 */
+  | { status: 'found'; places: Place[]; match: 'exact' | 'road' | 'similar' }
   | { status: 'outside' }
   | { status: 'none' };
 
@@ -55,9 +57,43 @@ export function cleanText(value: unknown): string {
   return chars.length > MAX_NAME_LENGTH ? `${chars.slice(0, MAX_NAME_LENGTH - 1).join('')}…` : text;
 }
 
+const SECTIONS = '一二三四五六七八九';
+
+/** 比對用：統一臺／台、段的數字與大小寫，去掉空白。 */
+function comparable(text: string): string {
+  return text
+    .replaceAll('臺', '台')
+    .replace(/([1-9])段/g, (_, n: string) => `${SECTIONS[Number(n) - 1]}段`)
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 查詢文字能不能全部拆成 text 內出現過、至少 2 個字的片段。Nominatim 只要部分文字相符就會回傳：
+ * 限定雙北時查「高雄車站」會得到「高雄銀行」，不能當成找到了。
+ */
+function covers(text: string, query: string): boolean {
+  const q = comparable(query);
+  if (q.length < 2) return text.includes(q);
+  const reachable = [true];
+  for (let end = 2; end <= q.length; end++) {
+    for (let start = 0; start <= end - 2; start++) {
+      if (reachable[start] && text.includes(q.slice(start, end))) reachable[end] = true;
+    }
+  }
+  return reachable[q.length] === true;
+}
+
+/** 名稱與查詢文字有沒有任何相連的 2 個字相同。 */
+function isRelated(name: string, query: string): boolean {
+  const q = comparable(query);
+  const n = comparable(name);
+  return q.length < 2 || [...q].some((_, i) => i + 2 <= q.length && n.includes(q.slice(i, i + 2)));
+}
+
 function parseCandidate(value: unknown): Candidate | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, name, address } = value as Record<string, unknown>;
+  const { lat, lon, name, address, display_name: fullAddress } = value as Record<string, unknown>;
   const position = { lat: Number.parseFloat(String(lat)), lng: Number.parseFloat(String(lon)) };
   // 臺灣（含離島）的範圍；NaN 的比較結果必為 false。
   if (!(position.lat > 20 && position.lat < 27 && position.lng > 116 && position.lng < 123)) return null;
@@ -70,6 +106,7 @@ function parseCandidate(value: unknown): Candidate | null {
     name: cleanText(name),
     house: HOUSE_NUMBER.test(house) ? house : '',
     road: cleanText(parts.road),
+    text: comparable([name, fullAddress, ...Object.values(parts)].filter((v) => typeof v === 'string').join('|').slice(0, 1000)),
     district: DISTRICTS.find((d) => d.city === city && d.name === parts.suburb) ?? null,
   };
 }
@@ -119,45 +156,62 @@ export function parseRoadName(data: unknown, position: LatLng): string {
   return isUsable ? `${district.name}${road}` : '';
 }
 
-/** 依序：雙北內的完整查詢 → 去掉門牌只查路段 → 全臺灣。每一步最多一次連線。 */
+/**
+ * 依序：雙北內的完整查詢 → 去掉門牌只查路段 → 全臺灣。每一步最多一次連線。
+ * 文字完全相符才算找到；都不相符時，地標才列出部分相符的結果。
+ */
 export async function searchPlaces(
   input: string,
   { search, locate }: SearchServices,
   signal: AbortSignal,
 ): Promise<SearchOutcome> {
   const { query, house } = parseAddress(input);
-  let foundOutside = false;
+  const wanted = house?.road ?? query;
 
   async function run(text: string, isBounded: boolean) {
     const candidates = await search(text, isBounded, signal);
     const districts = await locate(candidates);
     signal.throwIfAborted();
-    const inside = candidates.flatMap((candidate, i) => {
-      const district = districts[i];
-      return district ? [{ candidate, district: candidate.district ?? district }] : [];
-    });
-    if (inside.length < candidates.length) foundOutside = true;
-    return inside;
+    const all = candidates.map((candidate, i) => ({
+      candidate,
+      isExact: covers(candidate.text, wanted),
+      district: districts[i] ? (candidate.district ?? districts[i]) : null,
+    }));
+    return {
+      inside: all.filter((item) => item.district !== null),
+      exact: all.filter((item) => item.district !== null && item.isExact),
+      isOutside: all.some((item) => item.district === null && item.isExact),
+      hasAny: all.length > 0,
+    };
   }
 
-  function found(items: Awaited<ReturnType<typeof run>>, isApproximate: boolean): SearchOutcome {
+  type Items = Awaited<ReturnType<typeof run>>['inside'];
+  function found(items: Items, match: 'exact' | 'road' | 'similar'): SearchOutcome {
     const places = items.map(({ candidate, district }) =>
-      toPlace(isApproximate ? { ...candidate, house: '' } : candidate, district, house !== null),
+      toPlace(match === 'road' ? { ...candidate, house: '' } : candidate, district!, house !== null),
     );
-    return { status: 'found', places: withoutDuplicates(places), isApproximate };
+    return { status: 'found', places: withoutDuplicates(places), match };
   }
 
-  const items = await run(query, true);
-  const exact = house ? items.filter(({ candidate }) => houseKey(candidate.house) === house.key) : items;
-  if (exact.length > 0) return found(exact, false);
-
+  const first = await run(query, true);
+  let { isOutside } = first;
   if (house) {
+    const exact = first.exact.filter(({ candidate }) => houseKey(candidate.house) === house.key);
+    if (exact.length > 0) return found(exact, 'exact');
     const road = await run(house.road, true);
-    if (road.length > 0) return found(road, true);
+    if (road.exact.length > 0) return found(road.exact, 'road');
+    isOutside ||= road.isOutside;
+  } else if (first.exact.length > 0) {
+    // 保留別名（例如查「台大醫院」得到全名），只去掉名稱毫無關係的結果。
+    return found(first.inside.filter((i) => i.isExact || isRelated(i.candidate.name, query)), 'exact');
   }
-  if (!foundOutside) {
-    const anywhere = await run(house?.road ?? query, false);
-    if (anywhere.length > 0) return found(anywhere, house !== null);
-  }
-  return { status: foundOutside ? 'outside' : 'none' };
+  if (isOutside) return { status: 'outside' };
+
+  const anywhere = await run(wanted, false);
+  if (anywhere.exact.length > 0) return found(anywhere.exact, house ? 'road' : 'exact');
+  if (anywhere.isOutside) return { status: 'outside' };
+  if (house) return { status: 'none' };
+  const similar = [...first.inside, ...anywhere.inside];
+  if (similar.length > 0) return found(similar, 'similar');
+  return { status: anywhere.hasAny ? 'outside' : 'none' };
 }

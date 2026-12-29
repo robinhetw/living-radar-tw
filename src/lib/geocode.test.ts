@@ -90,31 +90,34 @@ test('很長的輸入也能很快處理完', () => {
 test('地名依臺灣的順序組成，同門牌只留一筆', async () => {
   const same = { ...HOUSE, address: { ...HOUSE.address, postcode: '106466' } };
   const result = await run('復興南路一段390號', services([HOUSE, same]));
-  assert.ok(result.status === 'found' && !result.isApproximate);
+  assert.ok(result.status === 'found' && result.match === 'exact');
   assert.deepEqual(labels(result.places), ['臺北市大安區復興南路一段390號']);
 
   const market = item({ suburb: '士林區' }, { name: '士林夜市' });
   const shops = ['一', '二'].map((n) => item({ road: `和平東路${n}段` }, { name: '書店' }));
   const district = item({}, { name: '大安區' });
-  const landmarks = await run('地標', services([market, ...shops, shops[0], district]));
-  assert.ok(landmarks.status === 'found');
-  assert.deepEqual(landmarks.places.map((p) => [p.city + p.name, p.road]), [
-    ['士林夜市・士林區', ''],
+  const list = async (text: string, ...items: object[]) => {
+    const found = await run(text, services(items));
+    assert.ok(found.status === 'found' && found.match === 'exact');
+    return found.places.map((p) => [p.city + p.name, p.road]);
+  };
+  assert.deepEqual(await list('士林夜市', market), [['士林夜市・士林區', '']]);
+  assert.deepEqual(await list('書店', ...shops, shops[0]!), [
     ['書店・大安區', '和平東路一段'],
     ['書店・大安區', '和平東路二段'],
-    ['臺北市大安區', ''],
   ]);
+  assert.deepEqual(await list('大安區', district), [['臺北市大安區', '']]);
 });
 
 test('找不到門牌時改查路段，並標明不是門牌位置', async () => {
   const s = services([], [ROAD, ROAD]);
   const result = await run('復興南路一段999號', s);
   assert.deepEqual(s.calls, [['復興南路一段 999 號', true], ['復興南路一段', true]]);
-  assert.ok(result.status === 'found' && result.isApproximate);
+  assert.ok(result.status === 'found' && result.match === 'road');
   assert.deepEqual(labels(result.places), ['臺北市大安區復興南路一段']);
   // 回傳的是別的門牌，也視為找不到，而且不顯示那個門牌。
   const other = await run('復興南路一段999號', services([HOUSE], [HOUSE]));
-  assert.ok(other.status === 'found' && other.isApproximate);
+  assert.ok(other.status === 'found' && other.match === 'road');
   assert.deepEqual(labels(other.places), ['臺北市大安區復興南路一段']);
 });
 
@@ -123,12 +126,40 @@ test('雙北查無結果時再查全臺灣；最多三次連線', async () => {
   assert.deepEqual(await run('高雄車站', s), { status: 'outside' });
   assert.deepEqual(s.calls, [['高雄車站', true], ['高雄車站', false]]);
   // 矩形範圍內的基隆與桃園由網格排除，不必再查一次。
-  const keelung = services([KAOHSIUNG]);
+  const keelung = services([{ ...KAOHSIUNG, name: '基隆車站' }]);
   assert.deepEqual(await run('基隆車站', keelung), { status: 'outside' });
   assert.equal(keelung.calls.length, 1);
   const none = services([], [], []);
   assert.deepEqual(await run('不存在路1號', none), { status: 'none' });
   assert.equal(none.calls.length, 3);
+});
+
+test('只有部分文字相符時不算找到', async () => {
+  // 實際情形：限定雙北查「高雄車站」，會得到高雄銀行與高雄黑輪大王。
+  const bank = item({ road: '博愛路' }, { name: '高雄銀行' });
+  const kaohsiung = services([bank], [KAOHSIUNG]);
+  assert.deepEqual(await run('高雄車站', kaohsiung), { status: 'outside' });
+  assert.equal(kaohsiung.calls.length, 2);
+  // 全臺灣也沒有相符的，才列出相近的結果。
+  const similar = await run('高雄車站', services([bank], [bank]));
+  assert.ok(similar.status === 'found' && similar.match === 'similar');
+  assert.deepEqual(labels(similar.places), ['高雄銀行・大安區']);
+  // 名稱毫無關係的結果去掉，相關的保留。
+  const hall = item({ suburb: '板橋區', city: '新北市' }, { name: '新北市政府大樓' });
+  const police = item({ suburb: '淡水區', city: '新北市' }, { name: '新北市政府警察局' });
+  const peak = item({ suburb: '土城區', city: '新北市' }, { name: '石門內尖山東峰' });
+  const city = await run('新北市政府', services([hall, peak, police]));
+  assert.ok(city.status === 'found');
+  assert.deepEqual(labels(city.places), ['新北市政府大樓・板橋區', '新北市政府警察局・淡水區']);
+});
+
+test('門牌號碼相同但路名或縣市不同，不算找到', async () => {
+  const text = '高雄市三民區復興南路一段390號';
+  assert.deepEqual(await run(text, services([HOUSE], [ROAD], [])), { status: 'none' });
+  const there = item({ suburb: '三民區', city: '高雄市', road: '復興南路一段' }, { lat: '22.6' });
+  assert.deepEqual(await run(text, services([HOUSE], [ROAD], [there])), { status: 'outside' });
+  const one = await run('臺北市大安區復興南路1段390號', services([HOUSE]));
+  assert.ok(one.status === 'found' && one.match === 'exact');
 });
 
 test('回應不可信：格式不對就拒絕，單筆錯誤則略過', () => {

@@ -114,11 +114,11 @@ export function createNominatim({
         parseCandidates,
         signal,
       ),
-    /** 位置最近的路段。zoom 17 為主要與次要道路的層級，較少回傳建築物。 */
+    /** 位置最近的路段。zoom 16 排除匝道、地下通道與停車場道路；17 會包含。 */
     reverse: (position: LatLng, signal: AbortSignal) =>
       request(
         'reverse',
-        { lat: position.lat.toFixed(4), lon: position.lng.toFixed(4), zoom: 17 },
+        { lat: position.lat.toFixed(4), lon: position.lng.toFixed(4), zoom: 16 },
         (data) => parseRoadName(data, position),
         signal,
       ),

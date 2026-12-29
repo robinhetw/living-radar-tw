@@ -32,9 +32,9 @@ function message(state: State): string {
     case 'outside':
       return '找到的地點不在雙北範圍內。本站只支援台北市與新北市。';
     case 'found':
-      return state.isApproximate
-        ? '找不到這個門牌，以下是路段位置'
-        : `找到 ${state.places.length} 個地點`;
+      if (state.match === 'road') return '找不到這個門牌，以下是路段位置';
+      if (state.match === 'similar') return '沒有完全相符的地點，以下是相近的結果';
+      return `找到 ${state.places.length} 個地點`;
   }
 }
 
