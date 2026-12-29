@@ -9,13 +9,11 @@
 | Stage 0–2 規格、骨架、互動原型 | 完成，已在 `main` |
 | Stage 3 真實資料與五點校正 | 完成並通過驗收，已合併到 `main`（`a94127b`） |
 | 地址搜尋、地點名稱、常用地點（P0） | 完成並通過驗收，已合併到 `main`（`72e711c`） |
-| 分享連結帶地名（P1） | 完成，已合併到 `main`（`9412a0d`）；合併前讀過程式做資安檢查，沒有另外做獨立驗證 |
+| 分享連結帶地名（P1） | 完成，已合併到 `main`（`9412a0d`）；獨立驗證完成，找到的問題已修正（見 `07-deploy.md`） |
 | 計分校正 v2 | 完成，已合併到 `main`（`9412a0d`） |
-| 空氣品質接入 | 分數完成；目前 AQI 等設定金鑰與部署後才會出現 |
+| 空氣品質接入 | 完成；`update-aqi.yml` 已成功執行，每 4 小時更新 `aqi-data` 分支 |
 | 首次載入測速（P1） | 量測完成，程式沒有改；數字見下方，要改哪些還沒決定 |
-| Stage 4 空氣品質、部署、README | 還沒開始 |
-
-這個分支比 `main` 多了分享連結帶地名、計分校正與文件。網站還沒有部署。
+| Stage 4 部署、README | 部署流程完成，等推送上線；README 還沒開始 |
 
 ### 首次載入測速（中位數，秒）
 
@@ -41,7 +39,7 @@
 | 西門 | 97 | 80 | 26 | 94 | 75 | 74 |
 | 板橋 | 88 | 45 | 70 | 89 | 60 | 68 |
 
-最近一次檢查：單元測試 192/192、型別檢查與建置通過，全站 gzip 838.3KB，上限 850KB。完整的瀏覽器互動測試這次沒有重跑，只截了桌機與 390px 各一張圖。
+最近一次檢查：單元測試 194/194、型別檢查與建置通過，全站 gzip 838.7KB（含 AQI），上限 850KB。瀏覽器互動測試 40/40（桌機與 390px）。
 
 ## 已確認的決定
 
@@ -77,15 +75,13 @@
 
 ## 還沒做完的步驟
 
-1. 從 `main` 執行一次 `build-osm.yml`，更新 `osm-data` 分支。
-2. 目前 AQI：設定 GitHub Secret `MOENV_API_KEY`，再由部署流程把 `aqi-data` 分支的 `aqi.json` 放到網站的 `data/`。`update-aqi.yml` 還沒實際執行過。
-3. 分享連結帶地名：獨立驗證（還沒做）。
-4. 從首次載入的測速結果與建議中，決定要做哪些。
-5. Stage 4：部署到 GitHub Pages、README。
+1. 部署：GitHub 的 Settings → Pages 把 Source 改成「GitHub Actions」，推送 `main`，再確認正式網址。
+2. 從首次載入的測速結果與建議中，決定要做哪些。
+3. README 與 `.github/dependabot.yml`。
 
 ## 下一步
 
-先從 `main` 執行一次 `build-osm.yml`，更新 `osm-data` 分支，再規劃部署流程。分享連結的做法見 `docs/dev-log/05-share-name.md`；地址搜尋與常用地點見 `docs/dev-log/04-address-search.md`。
+確認正式網址上的分數與目前 AQI 正常，再看 `deploy.yml` 有沒有在下一次「Update AQI」後自動執行。部署的做法見 `docs/dev-log/07-deploy.md`；分享連結的做法見 `docs/dev-log/05-share-name.md`；地址搜尋與常用地點見 `docs/dev-log/04-address-search.md`。
 
 相關程式：
 
@@ -119,6 +115,6 @@ npm ci
 npm run dev
 ```
 
-`public/data/` 已包含網站需要的資料，直接就能執行。要重建資料（`npm run data`）才需要 `raw-data/`，它不在版本控制裡：`raw-data/data-prep/` 取自 `data-prep` 分支，`raw-data/osm/` 取自 `osm-data` 分支。注意：`osm-data` 目前還是舊規則的資料，沒有市場、回收場與電塔，直接重建會停下來。這次用的是 Actions 執行 52543841954 的 artifact `osm-points`（保留 14 天）。
+`public/data/` 已包含網站需要的資料，直接就能執行。要重建資料（`npm run data`）才需要 `raw-data/`，它不在版本控制裡：`raw-data/data-prep/` 取自 `data-prep` 分支，`raw-data/osm/` 取自 `osm-data` 分支。`osm-data` 已更新，含市場、回收場與電塔，內容與目前網站使用的相同。
 
 更多細節見 `docs/PRD.md` 與 `docs/dev-log/`。

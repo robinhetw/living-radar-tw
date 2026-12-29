@@ -134,7 +134,7 @@ Stage 3 接入除空氣以外的資料後，全站實測 795.4KB；加入地址�
 - 禁止 `VITE_` 前綴密鑰；上線前掃描 `dist/`。
 - 禁止 `setHTML`、`innerHTML`、`dangerouslySetInnerHTML`；OSM 名稱在建置期截斷至 40 字元並過濾控制字元。
 - URL 參數：總長 ≤ 512 字元、不可重複 key、嚴格小數正則、須在 bbox 內、`preset` 限白名單；異常時靜默退回台北車站。
-- `name` 視為任何人都能改寫的文字：編碼後 ≤ 270 字元（約 30 個中文字），只接受中、英、日、韓文字、數字與地名常用標點；網址、不可見字元、由右至左的文字、重複或編碼錯誤時只忽略名稱，座標照常使用。只以純文字顯示，不寫入查詢快取，也不當成常用地點的預設名稱。
+- `name` 視為任何人都能改寫的文字：編碼後 ≤ 270 字元（約 30 個中文字），只接受中、英、日、韓文字、數字與地名常用標點，且至少有一個文字；網址、不可見字元、由右至左的文字、重複或編碼錯誤時只忽略名稱，座標照常使用。只以純文字顯示，不寫入查詢快取，也不當成常用地點的預設名稱；該位置是常用地點時，不再放進新的分享連結。
 - CSP 以 `<meta>` 設定：含 `worker-src 'self' blob:; child-src 'self' blob:;`，外部 `connect-src` 僅限 OpenFreeMap／Carto 與 Nominatim，禁止 `unsafe-eval`。
 - `<meta>` CSP 不支援 `frame-ancestors`，GitHub Pages 上無法藉此防止被嵌入 iframe；改用 Cloudflare Pages 的 `_headers` 即可補上。
 - 國土測繪中心 WMTS 為選配圖層，不在現有 CSP 白名單內；若採用須另外核准加入。
@@ -147,8 +147,7 @@ Stage 3 接入除空氣以外的資料後，全站實測 795.4KB；加入地址�
 
 - Cron `17 */4 * * *`；只允許 `schedule` 與 `workflow_dispatch`，禁止 `pull_request_target`。
 - **Job 1 抓取**：零 `npm install`，以 Node 內建 `fetch` 搭配 `secrets.MOENV_API_KEY`。驗證合法 JSON、檔案大小上限、雙北有效測站數、AQI 為 0–500 有限數值；通過後由另一個讀不到金鑰的 job 提交到獨立分支 `aqi-data`，一般推送、不強制覆寫。沒有設定金鑰時略過，不算失敗。
-- **部署（尚未建立）**：不掛任何 Secret，合併靜態站點與 `aqi-data` 後以 `actions/deploy-pages` 同源部署。
-- 建立 `deploy.yml` 時，兩者的觸發方式與 `concurrency` 要一起設計。
+- **部署（`deploy.yml`）**：不使用任何 Secret，合併靜態站點與 `aqi-data` 後以 `actions/deploy-pages` 同源部署。`main` 更新、AQI 更新成功（`workflow_run`）或手動執行時啟動；一次只部署一個，進行中的不中斷。沒有可用的 AQI 時照常部署。
 
 ## 7. 階段與驗收
 
