@@ -50,6 +50,19 @@ test('more or closer transport never lowers the score', () => {
   }
 });
 
+test('being closer to a source of noise never raises the quiet score', () => {
+  const far = { roads: { expressway: NONE, primary: NONE, secondary: NONE }, nightMarketM: NONE, venues: 0, templeM: NONE };
+  for (let m = 0; m < 600; m += 10) {
+    for (const road of ['expressway', 'primary', 'secondary'] as const) {
+      const at = (d: number) => scoreQuiet({ ...far, roads: { ...far.roads, [road]: d } })!;
+      assert.ok(at(m) <= at(m + 10));
+    }
+    for (const key of ['nightMarketM', 'templeM'] as const) {
+      assert.ok(scoreQuiet({ ...far, [key]: m })! <= scoreQuiet({ ...far, [key]: m + 10 })!);
+    }
+  }
+});
+
 test('positive axes start at 0 and cap at 100', () => {
   assert.equal(scoreTransit({ railM: NONE, busStops: 0, youbikeStations: 0 }), 0);
   assert.equal(scoreTransit({ railM: 0, busStops: 999, youbikeStations: 999 }), 100);

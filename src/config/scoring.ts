@@ -116,13 +116,15 @@ export const AIR = {
  * - 宮廟：maxPenalty * decay(最近宮廟距離, fullWithinM, zeroAtM)。不含教會、佛堂與佛教寺院。
  *
  * - 三項上限合計 95，因此最低 5 分。
+ * - 道路的影響距離原為 300 / 200 / 150m，生活圈有 56% 的地點在 80 分以上、21% 滿分。
+ *   拉長為 400 / 300 / 200m 後降為 47% 與 16%。這些距離是估計值，沒有噪音實測依據。
  * - 這是由周邊設施推估的結果，不是實測分貝。
  */
 export const QUIET = {
   roads: {
-    expressway: { maxPenalty: 50, fullWithinM: 50, zeroAtM: 300 },
-    primary: { maxPenalty: 40, fullWithinM: 30, zeroAtM: 200 },
-    secondary: { maxPenalty: 30, fullWithinM: 30, zeroAtM: 150 },
+    expressway: { maxPenalty: 50, fullWithinM: 50, zeroAtM: 400 },
+    primary: { maxPenalty: 40, fullWithinM: 30, zeroAtM: 300 },
+    secondary: { maxPenalty: 30, fullWithinM: 30, zeroAtM: 200 },
   },
   nightMarket: { maxPenalty: 35, fullWithinM: 100, zeroAtM: SCAN_RADIUS_M },
   venue: { maxPenalty: 30, cap: 6, radiusM: 300 },

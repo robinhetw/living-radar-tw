@@ -34,7 +34,7 @@ export function createFixture(): Dataset {
     roads: [
       { road: 'expressway', line: [offsetM(CENTER, 280, -900), offsetM(CENTER, 280, 900)] },
       { road: 'secondary', line: [offsetM(CENTER, 90, -900), offsetM(CENTER, 90, 900)] },
-      { road: 'primary', line: [offsetM(CENTER, 250, -900), offsetM(CENTER, 250, 900)] },
+      { road: 'primary', line: [offsetM(CENTER, 350, -900), offsetM(CENTER, 350, 900)] },
     ],
     airStations: new Map([
       [near, { aqi: 50, ageHours: 1, pm25: { avg12: 12, months12: 12, avg36: 13, months36: 35 } }],

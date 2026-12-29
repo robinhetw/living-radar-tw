@@ -87,8 +87,8 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
   );
   // 扣分合計捨入後為 0：說法要與明細的「扣不到 1 分」一致。
   assert.equal(
-    reason('quiet', { ...base.quiet, roads: { expressway: FAR, primary: 198, secondary: FAR } }),
-    '主要幹道（約 200 公尺）影響很小，扣不到 1 分',
+    reason('quiet', { ...base.quiet, roads: { expressway: FAR, primary: 298, secondary: FAR } }),
+    '主要幹道（約 300 公尺）影響很小，扣不到 1 分',
   );
   assert.equal(reason('nuisance'), '500 公尺內沒有會扣分的嫌惡設施');
   assert.equal(
