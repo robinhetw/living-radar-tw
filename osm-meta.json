@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T03:56:29.539Z",
+  "generatedAt": "2026-12-29T06:21:34.022Z",
   "sourceTimestamp": "2026-12-28T21:21:02Z",
   "source": "https://download.geofabrik.de/asia/taiwan.html",
   "attribution": "© OpenStreetMap contributors",
@@ -40,11 +40,23 @@
       "places": 637,
       "points": 10345
     },
+    "nightlife": {
+      "places": 371,
+      "points": 371
+    },
+    "mall": {
+      "places": 122,
+      "points": 122
+    },
     "elevatedRoad": {
-      "places": 15737,
-      "points": 15737
+      "places": 1841,
+      "points": 17574
+    },
+    "mainRoad": {
+      "places": 9998,
+      "points": 63369
     }
   },
-  "bytes": 2935738,
-  "sha256": "4b15b1b95230ce50f54ec37f28d3b48ee11839ec4578379f7698a440d3a8636d"
+  "bytes": 9966645,
+  "sha256": "3c845243efe1f0719d949ccafb009221bc24f1022d9747df7d585e02a46c96cf"
 }
