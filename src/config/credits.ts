@@ -87,7 +87,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
   {
     use: '傳統市場名單（用來補 OpenStreetMap 的缺漏）',
     agency: '臺北市市場處',
-    dataset: '臺北市公有零售市場',
+    dataset: '臺北市傳統市(商)場',
     version: '2026-12-29 查閱',
     ...OGDL,
   },
