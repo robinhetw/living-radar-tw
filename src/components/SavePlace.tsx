@@ -4,7 +4,7 @@ type Props = {
   /** 目前顯示的名稱，新增時作為預設值。 */
   name: string;
   isSaved: boolean;
-  /** 回傳是否成功；失敗時保留輸入的內容。 */
+  /** 回傳是否成功；失敗時已顯示原因，這裡保留輸入的內容。 */
   onSave: (name: string) => boolean;
   onRemove: () => boolean;
 };
@@ -24,8 +24,8 @@ export default function SavePlace({ name, isSaved, onSave, onRemove }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const text = inputRef.current!.value.trim();
-    if (text && onSave(text)) setIsOpen(false);
+    if (onSave(inputRef.current!.value)) setIsOpen(false);
+    else inputRef.current!.focus();
   }
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -42,7 +42,7 @@ export default function SavePlace({ name, isSaved, onSave, onRemove }: Props) {
   return (
     <form className="save-place" onSubmit={submit} onKeyDown={handleKeyDown}>
       <label htmlFor="save-name">常用地點名稱</label>
-      <input ref={inputRef} id="save-name" type="text" autoComplete="off" required maxLength={40} defaultValue={name} />
+      <input ref={inputRef} id="save-name" type="text" autoComplete="off" maxLength={40} defaultValue={name} />
       <button type="submit" className="button">
         儲存
       </button>

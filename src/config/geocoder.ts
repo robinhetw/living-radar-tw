@@ -11,5 +11,9 @@ export const GEOCODER_ORIGIN = 'https://nominatim.openstreetmap.org';
 /** 規範上限為每秒 1 次，而且是整個網站合計；程式只能限制單一分頁。 */
 export const GEOCODER_GAP_MS = 1100;
 export const GEOCODER_TIMEOUT_MS = 10_000;
+/** 服務回覆太忙或拒絕後，暫停自動查路名的時間；使用者仍可自行搜尋。 */
+export const BUSY_PAUSE_MS = 5 * 60_000;
+/** 每次向 Nominatim 要的筆數（上限 40）。扣掉雙北以外的結果後，最多顯示 MAX_RESULTS 筆。 */
+export const FETCH_LIMIT = 40;
 export const MAX_RESULTS = 5;
 export const MAX_QUERY_LENGTH = 100;

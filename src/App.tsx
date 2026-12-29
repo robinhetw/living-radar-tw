@@ -72,7 +72,8 @@ export default function App() {
 
   const { states, features, failed, queryLive, locate } = useEngine(points, failedSources);
   const { places: saved, save, remove } = useSavedPlaces((text) => setToast({ text }));
-  const { names, remember } = usePlaceNames(points, states, saved);
+  const [isSearching, setIsSearching] = useState(false);
+  const { names, remember } = usePlaceNames(points, states, saved, isSearching);
   const { committed } = states[activePoint];
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -187,6 +188,7 @@ export default function App() {
             activePoint={activePoint}
             points={points}
             locate={locate}
+            onSearchingChange={setIsSearching}
             onPick={(place) => {
               remember(place, place.name);
               commitPosition(activePoint, roundPosition(place));

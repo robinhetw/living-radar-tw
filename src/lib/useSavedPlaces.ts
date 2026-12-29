@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { cleanText } from './geocode.ts';
 import type { LatLng } from './geo.ts';
 import { MAX_SAVED, putFirst, readSaved, SAVED_KEY, without, writeSaved, type SavedPlace } from './savedPlaces.ts';
 
@@ -34,7 +35,13 @@ export function useSavedPlaces(onError: (text: string) => void) {
 
   return {
     places,
-    save: (place: SavedPlace) => update((latest) => putFirst(latest, place)),
+    save: (place: SavedPlace) => {
+      if (!cleanText(place.name)) {
+        onError('還沒儲存，請先輸入名稱。');
+        return false;
+      }
+      return update((latest) => putFirst(latest, place));
+    },
     remove: (position: LatLng) => update((latest) => without(latest, position)),
   };
 }

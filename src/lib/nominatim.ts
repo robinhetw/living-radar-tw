@@ -1,11 +1,17 @@
 /** Nominatim 的連線：排隊、逾時、快取與錯誤分類。回應內容由 geocode.ts 驗證。 */
-import { GEOCODER_GAP_MS, GEOCODER_ORIGIN, GEOCODER_TIMEOUT_MS, MAX_RESULTS } from '../config/geocoder.ts';
+import {
+  BUSY_PAUSE_MS,
+  FETCH_LIMIT,
+  GEOCODER_GAP_MS,
+  GEOCODER_ORIGIN,
+  GEOCODER_TIMEOUT_MS,
+} from '../config/geocoder.ts';
 import { BBOX } from '../config/scoring.ts';
 import type { LatLng } from './geo.ts';
 import { GeocodeError, parseCandidates, parseRoadName } from './geocode.ts';
-import { createRequestQueue, type Clock } from './requestQueue.ts';
+import { createRequestQueue, REAL_CLOCK, type Clock } from './requestQueue.ts';
 
-/** 正常回應約 4KB，超過這個長度就不處理。 */
+/** 40 筆的回應估計約 30KB，超過這個長度就不處理。 */
 const MAX_RESPONSE_LENGTH = 200_000;
 /** robinhetw.github.io 與其他專案共用儲存空間，鍵值要能辨識。 */
 const CACHE_PREFIX = 'living-radar-tw:geo:';
@@ -22,10 +28,11 @@ interface Options {
 
 export function createNominatim({
   fetch: send = (...args) => fetch(...args),
-  clock,
+  clock = REAL_CLOCK,
   storage = () => sessionStorage,
 }: Options = {}) {
   const enqueue = createRequestQueue(GEOCODER_GAP_MS, clock);
+  let busyUntil = -Infinity;
 
   function read(key: string): string | null {
     try {
@@ -54,7 +61,10 @@ export function createNominatim({
         // 規範要求可辨識的來源。只送出網站來源，不含路徑與帶座標的查詢字串。
         referrerPolicy: 'origin',
       });
-      if (response.status === 429 || response.status === 403) throw new GeocodeError('busy');
+      if (response.status === 429 || response.status === 403) {
+        busyUntil = clock.now() + BUSY_PAUSE_MS;
+        throw new GeocodeError('busy');
+      }
       if (!response.ok) throw new GeocodeError('invalid');
       const text = await response.text();
       if (text.length > MAX_RESPONSE_LENGTH) throw new GeocodeError('invalid');
@@ -72,6 +82,7 @@ export function createNominatim({
     params: Params,
     parse: (data: unknown) => T,
     signal: AbortSignal,
+    isAutomatic = false,
   ): Promise<T> {
     const search = new URLSearchParams({
       format: 'jsonv2',
@@ -97,7 +108,15 @@ export function createNominatim({
         // 快取損壞，重新查詢。
       }
     }
-    const text = await enqueue(() => download(`${GEOCODER_ORIGIN}/${path}?${search}`, signal), signal);
+    // 先檢查一次就不佔用間隔；排隊期間也可能變成暫停，送出前再檢查。
+    const checkPause = () => {
+      if (isAutomatic && clock.now() < busyUntil) throw new GeocodeError('busy');
+    };
+    checkPause();
+    const text = await enqueue(async () => {
+      checkPause();
+      return download(`${GEOCODER_ORIGIN}/${path}?${search}`, signal);
+    }, signal);
     const result = parseText(text);
     write(key, text);
     return result;
@@ -109,7 +128,7 @@ export function createNominatim({
         'search',
         {
           q: query,
-          limit: MAX_RESULTS,
+          limit: FETCH_LIMIT,
           countrycodes: 'tw',
           ...(isBounded && { viewbox: VIEWBOX, bounded: 1 }),
         },
@@ -123,6 +142,7 @@ export function createNominatim({
         { lat: position.lat.toFixed(4), lon: position.lng.toFixed(4), zoom: 16 },
         (data) => parseRoadName(data, position),
         signal,
+        true,
       ),
   };
 }

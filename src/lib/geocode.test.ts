@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { District } from '../config/districts.ts';
-import { GEOCODER_GAP_MS } from '../config/geocoder.ts';
+import { BUSY_PAUSE_MS, GEOCODER_GAP_MS } from '../config/geocoder.ts';
 import { parseAddress } from './address.ts';
 import { cleanText, GeocodeError, parseCandidates, parseRoadName, searchPlaces, type Place } from './geocode.ts';
 import { createNominatim } from './nominatim.ts';
@@ -43,6 +43,10 @@ test('門牌數字前後補空格，全形、郵遞區號、鄰里與樓層一�
     '台北市大安區復興南路一段３９０號５樓之１',
     '106台北市大安區復興南路一段390號',
     '10665 台北市大安區復興南路 一段390 號地下1樓',
+    '台北市大安區復興南路一段390號B1',
+    '台北市大安區復興南路一段390號 b2-1',
+    '台北市大安區復興南路一段390號3樓',
+    '台北市大安區復興南路一段390號地下室',
     '台北市大安區和安里5鄰復興南路一段390號（近捷運站）',
   ]) {
     assert.equal(query(text), '台北市大安區復興南路一段 390 號', text);
@@ -67,6 +71,7 @@ test('路名、路線與出口的號碼不是門牌', () => {
     '國道3號',
     '台64線',
     '8號公園',
+    '中山路10號BOT案',
     '台北車站5號出口',
     '市民大道四段2號出口',
     '中山路1號公園',
@@ -134,6 +139,29 @@ test('雙北查無結果時再查全臺灣；最多三次連線', async () => {
   assert.equal(none.calls.length, 3);
 });
 
+test('先列出的都在基隆或桃園時，仍找得到後面的雙北結果，最多顯示 5 筆', async () => {
+  const road = (district: string, city: string, lat: string) =>
+    item({ road: '中正路', suburb: district, city }, { name: '中正路', lat });
+  const outside = Array.from({ length: 30 }, () => road('中正區', '基隆市', '22'));
+  const names = ['板橋區', '新店區', '三重區', '永和區', '蘆洲區', '淡水區', '泰山區'];
+  const inside = names.map((name) => road(name, '新北市', '25'));
+  const result = await run('中正路', services([...outside, ...inside]));
+  assert.ok(result.status === 'found' && result.match === 'exact');
+  assert.deepEqual(labels(result.places), names.slice(0, 5).map((name) => `新北市${name}中正路`));
+});
+
+test('完全相符的結果排在名稱相關的結果前面', async () => {
+  const related = Array.from({ length: 6 }, (_, i) => item({}, { name: `士林第${i}市場` }));
+  const result = await run('士林夜市', services([...related, item({ suburb: '士林區' }, { name: '士林夜市' })]));
+  assert.ok(result.status === 'found');
+  assert.equal(result.places[0]!.name, '士林夜市・士林區');
+});
+
+test('本站的行政區資料沒有載入時，不歸咎於搜尋服務', async () => {
+  const s = { ...services([HOUSE]), locate: () => Promise.reject(new Error('Engine failed')) };
+  await assert.rejects(searchPlaces('大安區', s, new AbortController().signal), { reason: 'district' });
+});
+
 test('只有部分文字相符時不算找到', async () => {
   // 實際情形：限定雙北查「高雄車站」，會得到高雄銀行與高雄黑輪大王。
   const bank = item({ road: '博愛路' }, { name: '高雄銀行' });
@@ -174,7 +202,7 @@ test('回應不可信：格式不對就拒絕，單筆錯誤則略過', () => {
   ]);
   assert.equal(rest.length, 0);
   assert.deepEqual([only!.name, only!.road, only!.house, only!.district], ['', '', '', null]);
-  assert.equal(parseCandidates(Array(1000).fill(HOUSE)).length, 20);
+  assert.equal(parseCandidates(Array(1000).fill(HOUSE)).length, 40);
 });
 
 test('文字移除控制與方向字元，並限制長度', () => {
@@ -267,7 +295,7 @@ test('查詢的參數與來源設定符合使用規範', async () => {
   assert.deepEqual(Object.fromEntries(bounded!.url.searchParams), {
     q: '士林夜市',
     format: 'jsonv2',
-    limit: '5',
+    limit: '40',
     addressdetails: '1',
     countrycodes: 'tw',
     'accept-language': 'zh-TW',
@@ -334,4 +362,49 @@ test('錯誤分類，而且不自動重試', async () => {
     assert.equal(requests.length, 1);
     assert.equal(saved.size, 0);
   }
+});
+
+test('服務太忙或拒絕時，暫停自動查路名一段時間；仍可手動搜尋', async () => {
+  for (const status of [429, 403]) {
+    let time = 0;
+    const paths: string[] = [];
+    let reply = () => new Response('', { status });
+    const nominatim = createNominatim({
+      fetch: async (input) => {
+        paths.push(new URL(String(input)).pathname);
+        return reply();
+      },
+      clock: { now: () => time, sleep: async (ms) => void (time += ms) },
+      storage: () => ({ getItem: () => null, setItem: () => undefined }),
+    });
+    const here = { lat: 25.0337, lng: 121.5434 };
+    // 第二筆在排隊時第一筆被擋下，也不送出。
+    const queued = await Promise.allSettled([nominatim.reverse(here, signal), nominatim.reverse(here, signal)]);
+    assert.deepEqual(queued.map((r) => r.status), ['rejected', 'rejected']);
+    assert.deepEqual(paths, ['/reverse']);
+    reply = () => json([]);
+    assert.deepEqual(await nominatim.search('甲', true, signal), []);
+    await assert.rejects(nominatim.reverse(here, signal), { reason: 'busy' });
+    assert.deepEqual(paths, ['/reverse', '/search']);
+    time += BUSY_PAUSE_MS;
+    reply = () => json(ROAD);
+    assert.equal(await nominatim.reverse(here, signal), '大安區復興南路一段');
+  }
+});
+
+test('取消進行中的路名查詢後，搜尋接著送出，仍保持間隔', async () => {
+  const { nominatim, requests } = client((url, init) =>
+    url.pathname === '/search'
+      ? json([])
+      : new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))),
+  );
+  const lookup = new AbortController();
+  const name = nominatim.reverse({ lat: 25.0337, lng: 121.5434 }, lookup.signal);
+  const found = nominatim.search('甲', true, signal);
+  await Promise.resolve();
+  lookup.abort();
+  await assert.rejects(name, { name: 'AbortError' });
+  assert.deepEqual(await found, []);
+  assert.deepEqual(requests.map((r) => r.url.pathname), ['/reverse', '/search']);
+  assert.ok(requests[1]!.at - requests[0]!.at >= GEOCODER_GAP_MS);
 });

@@ -467,6 +467,35 @@ button {
   .map-hint {
     display: none;
   }
+
+  /* 直排放不下兩個縮放鈕，下面那個會被姓名標示蓋住，改成橫排。 */
+  .map .maplibregl-ctrl-group {
+    display: flex;
+  }
+
+  .map .maplibregl-ctrl-group button + button {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .map-overlay.is-top {
+    max-width: calc(100% - 120px);
+  }
+
+  .map-overlay.is-bottom {
+    right: 108px;
+  }
+}
+
+/* 地圖變矮時縮放鈕橫排，搜尋結果讓出同樣的寬度。 */
+.is-expanded .search-panel {
+  width: min(480px, calc(100% - 120px));
+}
+
+@media (max-height: 520px) {
+  .search-panel {
+    width: min(480px, calc(100% - 120px));
+  }
 }
 
 @media (min-width: 900px) {

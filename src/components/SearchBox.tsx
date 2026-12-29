@@ -17,6 +17,7 @@ const FAILURE_TEXT: Record<GeocodeFailure, string> = {
   timeout: '等了 10 秒還沒有回應，請稍後再試。',
   network: '連不上搜尋服務，請檢查網路後再試。',
   invalid: '搜尋服務的回應有問題，請稍後再試。',
+  district: '本站的行政區資料沒有載入，暫時無法搜尋。請重新整理頁面。',
 };
 
 type State = { status: 'searching' } | { status: 'failed'; reason: GeocodeFailure } | SearchOutcome;
@@ -30,7 +31,7 @@ function message(state: State): string {
     case 'none':
       return '找不到這個地點。可以換個寫法，或只輸入路名。';
     case 'outside':
-      return '找到的地點不在雙北範圍內。本站只支援台北市與新北市。';
+      return '找到的地點都不在雙北範圍內，本站只支援台北市與新北市。如果要找的地點在雙北，請加上行政區再搜尋。';
     case 'found':
       if (state.match === 'road') return '找不到這個門牌，以下是路段位置';
       if (state.match === 'similar') return '沒有完全相符的地點，以下是相近的結果';
@@ -43,16 +44,20 @@ type Props = {
   points: Record<PointId, LatLng>;
   locate: SearchServices['locate'];
   onPick: (place: Place) => void;
+  onSearchingChange: (isSearching: boolean) => void;
 };
 
 /** 只在送出時查詢；Nominatim 的規範不允許逐字自動完成。 */
-export default function SearchBox({ activePoint, points, locate, onPick }: Props) {
+export default function SearchBox({ activePoint, points, locate, onPick, onSearchingChange }: Props) {
   const [state, setState] = useState<State | null>(null);
   const pending = useRef<{ text: string; controller: AbortController } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => pending.current?.controller.abort(), []);
+
+  const isSearching = state?.status === 'searching';
+  useEffect(() => onSearchingChange(isSearching), [isSearching, onSearchingChange]);
 
   // 改用其他方式選了地點，搜尋結果就收起來，不繼續蓋住地圖。
   useEffect(() => setState((prev) => (prev?.status === 'searching' ? prev : null)), [points]);
@@ -82,11 +87,16 @@ export default function SearchBox({ activePoint, points, locate, onPick }: Props
     setState(next);
   }
 
+  /** 結果收起後，焦點回到輸入框。 */
+  function dismiss() {
+    close();
+    inputRef.current?.focus();
+  }
+
   function handleKeyDown(event: KeyboardEvent) {
     // 輸入法選字時的 Esc 只關閉選字視窗。
     if (event.key !== 'Escape' || event.nativeEvent.isComposing || !state) return;
-    close();
-    inputRef.current?.focus();
+    dismiss();
   }
 
   function pick(place: Place) {
@@ -120,7 +130,7 @@ export default function SearchBox({ activePoint, points, locate, onPick }: Props
         {state && (
           <div className="search-status">
             <p aria-hidden="true">{message(state)}</p>
-            <button type="button" className="button" aria-label="關閉搜尋結果" onClick={close}>
+            <button type="button" className="button" aria-label="關閉搜尋結果" onClick={dismiss}>
               ✕
             </button>
           </div>

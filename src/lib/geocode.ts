@@ -1,10 +1,11 @@
 /** 驗證 Nominatim 的回應、組成地名，並決定找不到時的下一步。 */
-import { MAX_RESULTS } from '../config/geocoder.ts';
+import { FETCH_LIMIT, MAX_RESULTS } from '../config/geocoder.ts';
 import { DISTRICTS, type District } from '../config/districts.ts';
 import { houseKey, parseAddress } from './address.ts';
 import { distanceM, type LatLng } from './geo.ts';
 
-export type GeocodeFailure = 'busy' | 'timeout' | 'network' | 'invalid';
+/** district：本站自己的行政區資料沒有載入，與搜尋服務無關。 */
+export type GeocodeFailure = 'busy' | 'timeout' | 'network' | 'invalid' | 'district';
 
 export class GeocodeError extends Error {
   readonly reason: GeocodeFailure;
@@ -113,7 +114,7 @@ function parseCandidate(value: unknown): Candidate | null {
 
 export function parseCandidates(data: unknown): Candidate[] {
   if (!Array.isArray(data)) throw new GeocodeError('invalid');
-  const candidates = data.slice(0, 20).map(parseCandidate).filter((c) => c !== null);
+  const candidates = data.slice(0, FETCH_LIMIT).map(parseCandidate).filter((c) => c !== null);
   if (data.length > 0 && candidates.length === 0) throw new GeocodeError('invalid');
   return candidates;
 }
@@ -170,7 +171,9 @@ export async function searchPlaces(
 
   async function run(text: string, isBounded: boolean) {
     const candidates = await search(text, isBounded, signal);
-    const districts = await locate(candidates);
+    const districts = await locate(candidates).catch(() => {
+      throw new GeocodeError('district');
+    });
     signal.throwIfAborted();
     const all = candidates.map((candidate, i) => ({
       candidate,
@@ -202,8 +205,9 @@ export async function searchPlaces(
     if (road.exact.length > 0) return found(road.exact, 'road');
     isOutside ||= road.isOutside;
   } else if (first.exact.length > 0) {
-    // 保留別名（例如查「台大醫院」得到全名），只去掉名稱毫無關係的結果。
-    return found(first.inside.filter((i) => i.isExact || isRelated(i.candidate.name, query)), 'exact');
+    // 保留別名（例如查「台大醫院」得到全名），排在完全相符的後面；去掉名稱毫無關係的結果。
+    const related = first.inside.filter((i) => !i.isExact && isRelated(i.candidate.name, query));
+    return found([...first.exact, ...related], 'exact');
   }
   if (isOutside) return { status: 'outside' };
 
