@@ -60,8 +60,15 @@
 - `drag`：只更新大頭針、500m 圓圈與六軸分數，雷達圖關閉動畫（`isAnimationActive={false}`）。`dragend`：更新明細、連線與 URL。
 - 預設落在台北車站；若使用者在資料載入完成前已選點，保留使用者座標。
 
+- 地圖上方有搜尋框，只在按 Enter 或搜尋鈕時查詢 Nominatim，最多列 5 筆。找不到門牌時改列路段並註明；雙北沒有完全相符的結果時再查全臺灣，用來判斷是否超出範圍。
+- 地點名稱依序為常用地點、車站、搜尋結果、反向查詢的「區＋路段」、行政區、座標。座標以小字放在名稱下方。拖曳中不查詢，也不顯示舊名稱。
+- `src/config/geocoder.ts` 的 `GEOCODER_ENABLED` 可停用搜尋與路名查詢，停用後名稱改用行政區。
+
 ### 4.2 A/B 地點 PK
 - `A | B` 切換鈕，並排比較兩點的雷達圖與行政區租金。
+
+- 「快速前往」分成「我的常用地點」與「車站」，A 和 B 都能選。
+- 常用地點可自訂名稱、改名、刪除，最多 20 個，最近使用的排前面。
 
 ### 4.3 行政區租金卡
 - 顯示「整層住家」與「獨立套房」的 25%／50%／75% 分位數。
@@ -82,6 +89,7 @@
 
 ### 4.6 分享與說明
 - URL 參數 `lat`、`lng`、`preset`，驗證規則見第 6 節；座標四捨五入至小數 4 位。
+- 目前地點是常用地點時，複製前先確認「連結會包含這個地點的位置」。連結只含座標，不含名稱與常用清單。
 - 分享時提示勿分享住家精確位置；剪貼簿失敗時提供文字框與 Toast。
 - OG 圖使用完整絕對 URL。
 - 「關於本站」Modal 四分頁：評分公式、資料來源與授權（ODbL、政府資料開放授權條款 OGDL、Carto）、資安與隱私、開發日誌。
@@ -113,16 +121,18 @@
 
 ### 體積風險
 
-Stage 3 接入除空氣以外的資料後，全站實測 795.4KB，剩約 4.6KB。最大的資料檔是 OSM 設施與道路（81.8KB）與公車站牌（53.1KB）。每次建置都量測。超標時依序處理：非核心資料延後載入 → 再次確認是否更換圖表套件或調整上限。
+Stage 3 接入除空氣以外的資料後，全站實測 795.4KB；加入地址搜尋、地名與常用地點後為 801.8KB，**超過 800KB 上限 1.8KB**，處理方式待確認。最大的資料檔是 OSM 設施與道路（81.8KB）與公車站牌（53.1KB）。每次建置都量測。超標時依序處理：非核心資料延後載入 → 再次確認是否更換圖表套件或調整上限。
 
 ## 6. 資安與隱私
 
 - 禁止 `VITE_` 前綴密鑰；上線前掃描 `dist/`。
 - 禁止 `setHTML`、`innerHTML`、`dangerouslySetInnerHTML`；OSM 名稱在建置期截斷至 40 字元並過濾控制字元。
 - URL 參數：總長 ≤ 512 字元、不可重複 key、嚴格小數正則、須在 bbox 內、`preset` 限白名單；異常時靜默退回台北車站。
-- CSP 以 `<meta>` 設定：含 `worker-src 'self' blob:; child-src 'self' blob:;`，外部 `connect-src` 僅限 OpenFreeMap／Carto，禁止 `unsafe-eval`。
+- CSP 以 `<meta>` 設定：含 `worker-src 'self' blob:; child-src 'self' blob:;`，外部 `connect-src` 僅限 OpenFreeMap／Carto 與 Nominatim，禁止 `unsafe-eval`。
 - `<meta>` CSP 不支援 `frame-ancestors`，GitHub Pages 上無法藉此防止被嵌入 iframe；改用 Cloudflare Pages 的 `_headers` 即可補上。
 - 國土測繪中心 WMTS 為選配圖層，不在現有 CSP 白名單內；若採用須另外核准加入。
+- Nominatim：送出搜尋文字與捨入到小數 4 位的座標，只有這類請求設 `referrerPolicy: 'origin'`（使用規範要求可辨識來源），不送出路徑與查詢字串；其他請求維持 `no-referrer`。回應視為不可信，驗證型別、範圍與長度後只以純文字顯示。
+- 常用地點只存在 `localStorage`，查詢快取只存在 `sessionStorage`；讀取時都重新驗證。
 - 零登入、零 Cookie、零第三方追蹤。
 - GitHub Actions 一律鎖定 40 碼 Commit SHA；加入 `.github/dependabot.yml`。
 
