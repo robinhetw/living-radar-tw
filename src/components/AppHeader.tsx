@@ -1,14 +1,19 @@
+import type { RefObject } from 'react';
 import { PENDING_AXES } from '../config/sources';
 
-type Props = { onShare: () => void; onOpenAbout: () => void };
+type Props = {
+  shareRef: RefObject<HTMLButtonElement | null>;
+  onShare: () => void;
+  onOpenAbout: () => void;
+};
 
-export default function AppHeader({ onShare, onOpenAbout }: Props) {
+export default function AppHeader({ shareRef, onShare, onOpenAbout }: Props) {
   return (
     <header className="app-header">
       <div className="app-header-bar">
         <h1>雙北居住環境雷達圖</h1>
         <div className="app-header-actions">
-          <button type="button" className="button" onClick={onShare}>
+          <button ref={shareRef} type="button" className="button" onClick={onShare}>
             複製分享連結
           </button>
           <button type="button" className="button" aria-haspopup="dialog" onClick={onOpenAbout}>

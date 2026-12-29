@@ -1,11 +1,12 @@
 import { AXES, type PointId } from '../config/axes';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
-import { formatPosition, pointName } from '../lib/pointName';
+import { formatPosition, isSettled } from '../lib/pointName';
 import { axisReason } from '../lib/reason';
 import DetailsList from './DetailsList';
 import OutsideNotice from './OutsideNotice';
 import RentCard from './RentCard';
+import SavePlace from './SavePlace';
 import ScoreLevel from './ScoreLevel';
 import ScoreRadar from './ScoreRadar';
 import ScoreValue from './ScoreValue';
@@ -13,12 +14,17 @@ import ScoreValue from './ScoreValue';
 type Props = {
   point: PointId;
   position: LatLng;
+  name: string;
   state: PointState;
+  isSaved: boolean;
+  onSave: (name: string) => boolean;
+  onRemove: () => boolean;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
 };
 
-export default function PointView({ point, position, state, selectedId, onSelect }: Props) {
+export default function PointView(props: Props) {
+  const { point, position, name, state, selectedId, onSelect } = props;
   const { evaluation, committed } = state;
   const scored = evaluation?.status === 'ok' ? evaluation : null;
   const scores = scored?.scores ?? null;
@@ -28,9 +34,18 @@ export default function PointView({ point, position, state, selectedId, onSelect
       <div className="place-heading">
         <span className={`point-badge is-${point.toLowerCase()}`}>{point}</span>
         <div>
-          <p className="place-name">{pointName(position)}</p>
-          <p className="muted">{formatPosition(position)}</p>
+          <p className="place-name">{name}</p>
+          {formatPosition(position) !== name && <p className="muted">{formatPosition(position)}</p>}
         </div>
+        {detail && !state.isLive && isSettled(position, state) && (
+          <SavePlace
+            key={formatPosition(position)}
+            name={name}
+            isSaved={props.isSaved}
+            onSave={props.onSave}
+            onRemove={props.onRemove}
+          />
+        )}
       </div>
       {evaluation?.status === 'outside' ? (
         <OutsideNotice />
@@ -38,7 +53,7 @@ export default function PointView({ point, position, state, selectedId, onSelect
         <>
           <section className="card">
             <h2>六軸評分</h2>
-            <ScoreRadar point={point} scores={scores} />
+            <ScoreRadar point={point} name={name} scores={scores} />
             <dl className="score-list">
               {AXES.map((axis) => (
                 <div key={axis.id}>

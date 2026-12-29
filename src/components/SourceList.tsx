@@ -1,3 +1,4 @@
+import { GEOCODER_ENABLED } from '../config/geocoder';
 import { DATA_CREDITS, type DataCredit } from '../config/credits';
 import { PENDING_SOURCES } from '../config/sources';
 
@@ -22,7 +23,7 @@ export default function SourceList() {
   return (
     <>
       <p>
-        本站把下列資料整理成較小的檔案，與網站一起提供，因此不會即時更新。車站、商店等設施的座標誤差最多約
+        本站把下列資料整理成較小的檔案，與網站一起提供，因此不會即時更新；{GEOCODER_ENABLED ? '底圖、地址搜尋與路名' : '底圖'}除外。車站、商店等設施的座標誤差最多約
         4 公尺；淹水、液化與行政區轉成 100 公尺方格，靠近邊界時可能與原始圖資不同。
       </p>
       <p>

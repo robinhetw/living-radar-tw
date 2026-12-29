@@ -1,6 +1,7 @@
 import { POINT_IDS, type PointId } from '../config/axes.ts';
-import { roundPosition } from '../lib/geo.ts';
-import type { EngineMessage, Query } from './types.ts';
+import type { District } from '../config/districts.ts';
+import { roundPosition, type LatLng } from '../lib/geo.ts';
+import type { EngineMessage, Locate, Query } from './types.ts';
 
 type Result = Extract<EngineMessage, { type: 'result' }>;
 
@@ -13,6 +14,8 @@ interface Handlers {
 
 export interface Engine {
   query(request: Omit<Query, 'type' | 'seq'>): void;
+  /** 位置所在的行政區，順序同輸入；資料無法載入時拋出例外。 */
+  locate(positions: LatLng[]): Promise<(District | null)[]>;
   dispose(): void;
 }
 
@@ -32,7 +35,19 @@ export function createEngine(handlers: Handlers): Engine {
   const slots = Object.fromEntries(
     POINT_IDS.map((id) => [id, { busy: false, waiting: null, committedSeq: 0 }]),
   ) as unknown as Record<PointId, Slot>;
+  const located = new Map<
+    number,
+    { resolve: (districts: (District | null)[]) => void; reject: (error: Error) => void }
+  >();
+  let hasFailed = false;
   let seq = 0;
+
+  function fail(): void {
+    hasFailed = true;
+    for (const { reject } of located.values()) reject(new Error('Engine failed'));
+    located.clear();
+    handlers.onError();
+  }
 
   function send(slot: Slot, query: Query): void {
     slot.busy = true;
@@ -45,7 +60,12 @@ export function createEngine(handlers: Handlers): Engine {
       return;
     }
     if (data.type === 'error') {
-      handlers.onError();
+      fail();
+      return;
+    }
+    if (data.type === 'located') {
+      located.get(data.id)?.resolve(data.districts);
+      located.delete(data.id);
       return;
     }
     const slot = slots[data.point];
@@ -56,7 +76,7 @@ export function createEngine(handlers: Handlers): Engine {
     }
     if (data.seq >= slot.committedSeq) handlers.onResult(data, data.seq === slot.committedSeq);
   };
-  worker.onerror = () => handlers.onError();
+  worker.onerror = fail;
 
   return {
     query(request) {
@@ -66,6 +86,14 @@ export function createEngine(handlers: Handlers): Engine {
       if (request.withDetail) slot.committedSeq = query.seq;
       if (slot.busy) slot.waiting = query;
       else send(slot, query);
+    },
+    locate(positions) {
+      if (hasFailed) return Promise.reject(new Error('Engine failed'));
+      const message: Locate = { type: 'locate', id: ++seq, positions };
+      return new Promise((resolve, reject) => {
+        located.set(message.id, { resolve, reject });
+        worker.postMessage(message);
+      });
     },
     dispose: () => worker.terminate(),
   };

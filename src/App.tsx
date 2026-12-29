@@ -3,9 +3,11 @@ import AboutDialog from './components/AboutDialog';
 import AppHeader from './components/AppHeader';
 import DevSourceToggles from './components/DevSourceToggles';
 import MapView from './components/MapView';
+import SearchBox from './components/SearchBox';
 import ShareNotices from './components/ShareNotices';
 import SidePanel from './components/SidePanel';
 import type { PointId } from './config/axes';
+import { GEOCODER_ENABLED } from './config/geocoder';
 import { CALIBRATION_POINTS } from './config/scoring';
 import {
   AXIS_KINDS,
@@ -17,6 +19,9 @@ import {
 } from './engine/types';
 import { useEngine } from './engine/useEngine';
 import { nearestDistanceM, roundPosition, type LatLng } from './lib/geo';
+import { findSaved } from './lib/savedPlaces';
+import { usePlaceNames } from './lib/usePlaceNames';
+import { useSavedPlaces } from './lib/useSavedPlaces';
 import { buildShareUrl, parseUrlState } from './lib/urlState';
 
 const TOAST_MS = 6000;
@@ -59,11 +64,16 @@ export default function App() {
   const [showHint, setShowHint] = useState(() => parseUrlState(window.location.search) === null);
   const [failedSources, setFailedSources] = useState<SourceId[]>([]);
   const [toast, setToast] = useState<{ text: string } | null>(null);
+  const [isConfirmingShare, setIsConfirmingShare] = useState(false);
+  const shareRef = useRef<HTMLButtonElement>(null);
   const aboutRef = useRef<HTMLDialogElement>(null);
   /** 使用者操作過才改網址，單純開啟頁面不會改動。 */
   const hasInteracted = useRef(false);
 
-  const { states, features, failed, queryLive } = useEngine(points, failedSources);
+  const { states, features, failed, queryLive, locate } = useEngine(points, failedSources);
+  const { places: saved, save, remove } = useSavedPlaces((text) => setToast({ text }));
+  const [isSearching, setIsSearching] = useState(false);
+  const { names, remember } = usePlaceNames(points, states, saved, isSearching);
   const { committed } = states[activePoint];
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -86,6 +96,7 @@ export default function App() {
   function clearPointNotices() {
     pointVersion.current += 1;
     setFallbackUrl(null);
+    setIsConfirmingShare(false);
     setInspected(null);
   }
 
@@ -126,8 +137,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  async function share() {
+  /** 剪貼簿需要剛發生的點擊，因此確認後由「複製連結」的點擊直接複製。 */
+  async function share(isConfirmed = false) {
     setFallbackUrl(null);
+    setIsConfirmingShare(false);
     // 剛移動過、分數還沒算完時，committed 仍是舊位置。
     const { lat, lng } = activePosition;
     if (committed?.position.lat !== lat || committed.position.lng !== lng) {
@@ -136,6 +149,11 @@ export default function App() {
     }
     if (!committed.detail) {
       setToast({ text: '目前地點不在支援範圍內，無法分享。' });
+      return;
+    }
+    if (!isConfirmed && findSaved(saved, activePosition)) {
+      setToast(null);
+      setIsConfirmingShare(true);
       return;
     }
     const url = buildShareUrl(window.location.href, committed.position);
@@ -160,9 +178,26 @@ export default function App() {
   return (
     <>
       <div className={expanded ? 'app is-expanded' : 'app'}>
-        <AppHeader onShare={share} onOpenAbout={() => aboutRef.current?.showModal()} />
+        <AppHeader
+          shareRef={shareRef}
+          onShare={() => share()}
+          onOpenAbout={() => aboutRef.current?.showModal()}
+        />
+        {GEOCODER_ENABLED && (
+          <SearchBox
+            activePoint={activePoint}
+            points={points}
+            locate={locate}
+            onSearchingChange={setIsSearching}
+            onPick={(place) => {
+              remember(place, place.name);
+              commitPosition(activePoint, roundPosition(place));
+            }}
+          />
+        )}
         <MapView
           points={points}
+          names={names}
           activePoint={activePoint}
           features={features}
           listTarget={listTarget}
@@ -187,17 +222,35 @@ export default function App() {
           onDragEnd={commitPosition}
         />
         <ShareNotices
+          isConfirming={isConfirmingShare}
+          onConfirm={() => {
+            shareRef.current?.focus();
+            void share(true);
+          }}
+          onCancel={() => {
+            shareRef.current?.focus();
+            setIsConfirmingShare(false);
+          }}
           toast={toast?.text ?? null}
           fallbackUrl={fallbackUrl}
           onCloseFallback={() => setFallbackUrl(null)}
         />
         <SidePanel
           points={points}
+          names={names}
           states={states}
           engineFailed={failed}
           activePoint={activePoint}
           onActivePointChange={activate}
-          onJump={(position) => commitPosition(activePoint, position)}
+          saved={saved}
+          onSave={(name) => save({ ...activePosition, name })}
+          onRemove={() => remove(activePosition)}
+          onJump={(position) => {
+            const place = findSaved(saved, position);
+            // 移到清單最前面。
+            if (place) save(place);
+            commitPosition(activePoint, position);
+          }}
           expanded={expanded}
           onExpandedChange={setExpanded}
           comparing={comparing}

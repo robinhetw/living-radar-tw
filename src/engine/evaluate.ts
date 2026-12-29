@@ -1,5 +1,5 @@
 import Flatbush from 'flatbush';
-import { districtByCode } from '../config/districts.ts';
+import { districtByCode, type District } from '../config/districts.ts';
 import { ROAD_NAMES } from '../config/labels.ts';
 import {
   AIR,
@@ -44,6 +44,12 @@ export type Evaluate = (
   failedSources: readonly SourceId[],
   withDetail: boolean,
 ) => { evaluation: Evaluation; detail: PointDetail | null };
+
+/** 位置所在 100m 方格的行政區；不在雙北為 null。 */
+export function districtAt(grid: Uint16Array, position: LatLng): District | null {
+  const cell = cellIndex(position);
+  return districtByCode(decodeCell(cell === null ? 0 : grid[cell]!).district);
+}
 
 export function createEvaluator(dataset: Dataset): Evaluate {
   const { facilities, roads, airStations, grid, rents } = dataset;

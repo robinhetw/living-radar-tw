@@ -8,10 +8,10 @@ const RadarPlot = lazy(() =>
   })),
 );
 
-type Props = { point: PointId; scores: Scores | null; compact?: boolean };
+type Props = { point: PointId; name: string; scores: Scores | null; compact?: boolean };
 
 export default function ScoreRadar(props: Props) {
-  const { point, scores, compact = false } = props;
+  const { point, name, scores, compact = false } = props;
   const summary = scores
     ? AXES.map((axis) => `${axis.name} ${scores[axis.id] ?? MISSING_TEXT}`).join('、')
     : '尚未載入分數';
@@ -19,7 +19,7 @@ export default function ScoreRadar(props: Props) {
     <div
       className={compact ? 'radar is-compact' : 'radar'}
       role="img"
-      aria-label={`地點 ${point} 的六軸雷達圖：${summary}`}
+      aria-label={`地點 ${point}（${name}）的六軸雷達圖：${summary}`}
     >
       <Suspense fallback={null}>
         <RadarPlot {...props} />

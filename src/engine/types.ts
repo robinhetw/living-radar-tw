@@ -158,7 +158,16 @@ export interface Query {
   failedSources: SourceId[];
 }
 
+/** 查詢多個位置所在的行政區。 */
+export interface Locate {
+  type: 'locate';
+  id: number;
+  positions: LatLng[];
+}
+
 export type EngineMessage =
+  /** 順序同 positions；不在雙北為 null。 */
+  | { type: 'located'; id: number; districts: (District | null)[] }
   | { type: 'facilities'; facilities: Facility[]; roads: Road[] }
   /** 必要的資料無法載入，之後不會再有結果。 */
   | { type: 'error' }

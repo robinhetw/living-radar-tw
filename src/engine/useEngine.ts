@@ -7,11 +7,13 @@ import type { Evaluation, Facility, PointDetail, Road, SourceId } from './types.
 export interface PointState {
   /** 目前分數，拖曳中會持續更新；null 為尚未載入。 */
   evaluation: Evaluation | null;
+  /** evaluation 是拖曳中的分數，不是 committed 的。 */
+  isLive: boolean;
   /** 最近一次確定位置的結果，拖曳中不變。detail 為 null 表示範圍外。 */
   committed: { position: LatLng; detail: PointDetail | null } | null;
 }
 
-const EMPTY: PointState = { evaluation: null, committed: null };
+const EMPTY: PointState = { evaluation: null, isLive: false, committed: null };
 
 /** 地點或失敗來源改變時重新查詢；拖曳中的分數由 queryLive 觸發。 */
 export function useEngine(points: Record<PointId, LatLng>, failedSources: SourceId[]) {
@@ -29,6 +31,7 @@ export function useEngine(points: Record<PointId, LatLng>, failedSources: Source
           ...prev,
           [point]: {
             evaluation,
+            isLive: !isCommitted,
             committed: isCommitted ? { position, detail } : prev[point].committed,
           },
         })),
@@ -51,5 +54,7 @@ export function useEngine(points: Record<PointId, LatLng>, failedSources: Source
     [failedSources],
   );
 
-  return { states, features, failed, queryLive };
+  const locate = useCallback((positions: LatLng[]) => engineRef.current!.locate(positions), []);
+
+  return { states, features, failed, queryLive, locate };
 }

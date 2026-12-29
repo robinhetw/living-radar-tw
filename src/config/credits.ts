@@ -1,4 +1,5 @@
 import type { SourceId } from '../engine/types.ts';
+import { GEOCODER_ENABLED } from './geocoder.ts';
 
 export interface DataCredit {
   /** 用在哪裡 */
@@ -92,6 +93,17 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     version: '由底圖服務更新',
     ...ODBL,
   },
+  ...(GEOCODER_ENABLED
+    ? [
+        {
+          use: '地址搜尋與路名',
+          agency: 'OpenStreetMap 貢獻者',
+          dataset: 'Nominatim',
+          version: '使用時即時查詢',
+          ...ODBL,
+        },
+      ]
+    : []),
   {
     use: '底圖服務',
     agency: 'OpenFreeMap',

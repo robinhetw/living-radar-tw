@@ -9,6 +9,7 @@ import MapLegend from './MapLegend';
 
 type Props = Omit<MapEvents, 'onStatus' | 'onDotsVisible'> & {
   points: Record<PointId, LatLng>;
+  names: Record<PointId, string>;
   activePoint: PointId;
   features: { facilities: Facility[]; roads: Road[] } | null;
   /** 明細清單選取的項目。 */
@@ -71,6 +72,8 @@ export default function MapView(props: Props) {
   }, []);
 
   useEffect(() => controller?.setPoints(points, activePoint), [controller, points, activePoint]);
+  const { A: nameA, B: nameB } = props.names;
+  useEffect(() => controller?.setNames({ A: nameA, B: nameB }), [controller, nameA, nameB]);
   useEffect(() => {
     if (features) controller?.setFeatures(features.facilities, features.roads);
   }, [controller, features]);
