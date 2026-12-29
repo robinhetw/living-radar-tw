@@ -74,10 +74,11 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `扣分來自${sources.join('、')}`;
     }
     case 'nuisance': {
-      if (score === 100) return `${SCAN}沒有會扣分的嫌惡設施`;
       const sources = (Object.keys(NUISANCE) as (keyof typeof NUISANCE)[])
         .filter((kind) => inputs.nuisance[kind]! < NUISANCE[kind].zeroAtM)
         .map((kind) => `${KIND_NAMES[kind]}（${meters(inputs.nuisance[kind]!)}）`);
+      if (sources.length === 0) return `${SCAN}沒有會扣分的嫌惡設施`;
+      if (score === 100) return `${sources.join('、')}影響很小，扣不到 1 分`;
       return `扣分來自${sources.join('、')}`;
     }
     case 'disaster': {

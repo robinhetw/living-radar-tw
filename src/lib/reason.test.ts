@@ -95,10 +95,14 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
     reason('nuisance', { ...base.nuisance, funeral: 250, gasStation: 80 }),
     '扣分來自殯葬設施（250 公尺）、加油站（80 公尺）',
   );
-  // 扣分捨入後為 0，分數仍是 100。
+  // 扣分捨入後為 0，分數仍是 100：設施仍列在明細，不能說沒有。
   assert.equal(
     reason('nuisance', { ...base.nuisance, gasStation: 495 }),
-    '500 公尺內沒有會扣分的嫌惡設施',
+    '加油站（495 公尺）影響很小，扣不到 1 分',
+  );
+  assert.equal(
+    reason('nuisance', { ...base.nuisance, funeral: 499, gasStation: 498 }),
+    '殯葬設施（499 公尺）、加油站（498 公尺）影響很小，扣不到 1 分',
   );
 });
 

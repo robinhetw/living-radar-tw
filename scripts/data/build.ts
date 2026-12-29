@@ -41,14 +41,16 @@ const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) 
 const features = (name: string) =>
   readJson<{ features: Feature[] }>(`${RAW}/${name}.geojson`).features;
 
+/** 先收集，全部檢查通過後才一起寫入，避免失敗時只更新一部分檔案。 */
+const outputs = new Map<string, string>();
+
 function write(name: string, data: unknown): void {
   const text = `${JSON.stringify(data)}\n`;
-  writeFileSync(`${OUT}/${name}.json`, text);
+  outputs.set(name, text);
   const size = (bytes: number) => `${(bytes / 1000).toFixed(1)} KB`.padStart(9);
   console.log(size(Buffer.byteLength(text)), size(gzipSync(text, { level: 9 }).length), `${name}.json`);
 }
 
-mkdirSync(OUT, { recursive: true });
 console.log('     原始      gzip');
 
 // ---------------------------------------------------------------- 網格
@@ -132,3 +134,6 @@ if (existsSync(RAW_OSM)) {
 } else {
   console.log(`略過 osm.json：沒有 ${RAW_OSM}`);
 }
+
+mkdirSync(OUT, { recursive: true });
+for (const [name, text] of outputs) writeFileSync(`${OUT}/${name}.json`, text);
