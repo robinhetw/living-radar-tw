@@ -1,0 +1,90 @@
+# 檢查、建置並發布到 GitHub Pages。
+#
+# - main 有更新、AQI 更新成功，或手動執行時啟動。AQI 由 GITHUB_TOKEN 推送，不會觸發 push，所以改用 workflow_run。
+# - 全程不使用任何 Secret。只有 deploy job 能寫入 Pages，而且它不執行專案的程式。
+# - aqi.json 取自 aqi-data 分支；拿不到或不合格時照常部署，網站顯示「目前 AQI 尚未提供」。
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Update AQI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# 一次只部署一個。排隊中的舊執行會被較新的取代，進行中的不中斷。
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # 指定 bash 時 GitHub 會加上 -e -o pipefail。
+    shell: bash
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # 不執行套件的安裝腳本。
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - run: npm test
+
+      # 內含型別檢查。
+      - run: npm run build
+
+      - name: Add the current AQI
+        run: |
+          if git fetch --quiet --depth=1 origin refs/heads/aqi-data &&
+            git show FETCH_HEAD:aqi.json > "$RUNNER_TEMP/aqi.json" &&
+            node --experimental-strip-types scripts/aqi/publish.ts "$RUNNER_TEMP/aqi.json" dist/data/aqi.json; then
+            exit 0
+          fi
+          echo '::warning::沒有可用的 aqi.json，網站會顯示「目前 AQI 尚未提供」'
+
+      - run: npm run size
+
+      - name: Check that no key is in the site
+        run: |
+          if grep --recursive --files-with-matches --extended-regexp --ignore-case 'MOENV|api_?key' dist; then
+            echo '::error::成品含有金鑰相關字串'
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
