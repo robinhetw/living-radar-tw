@@ -93,6 +93,13 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     ...ODBL,
   },
   {
+    use: '地址搜尋',
+    agency: 'OpenStreetMap 貢獻者',
+    dataset: 'Nominatim',
+    version: '使用時即時查詢',
+    ...ODBL,
+  },
+  {
     use: '底圖服務',
     agency: 'OpenFreeMap',
     dataset: 'Positron 樣式，© OpenMapTiles',

@@ -51,5 +51,7 @@ export function useEngine(points: Record<PointId, LatLng>, failedSources: Source
     [failedSources],
   );
 
-  return { states, features, failed, queryLive };
+  const locate = useCallback((positions: LatLng[]) => engineRef.current!.locate(positions), []);
+
+  return { states, features, failed, queryLive, locate };
 }

@@ -94,33 +94,37 @@ button {
 /* 地圖那一列有最低高度，頁首變高時由抽屜讓出空間。 */
 .app {
   display: grid;
-  grid-template-rows: auto minmax(96px, 1fr) auto;
+  grid-template-rows: auto auto minmax(96px, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
 }
 
 .app.is-expanded {
-  grid-template-rows: auto minmax(96px, 1fr) fit-content(62dvh);
+  grid-template-rows: auto auto minmax(96px, 1fr) fit-content(62dvh);
 }
 
 .app-header {
   grid-area: 1 / 1;
 }
 
-.map,
-.notices {
+.search {
   grid-area: 2 / 1;
 }
 
-.panel {
+.map,
+.notices {
   grid-area: 3 / 1;
+}
+
+.panel {
+  grid-area: 4 / 1;
 }
 
 @media (min-width: 900px) {
   .app,
   .app.is-expanded {
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) 400px;
   }
 
@@ -129,7 +133,7 @@ button {
   }
 
   .panel {
-    grid-area: 2 / 2;
+    grid-area: 2 / 2 / -1;
   }
 }
 
@@ -213,6 +217,95 @@ button {
     padding: 0 14px;
     font-size: 0.875rem;
   }
+}
+
+/* ---------------------------------------------------------------- 搜尋 */
+
+.search {
+  position: relative;
+  z-index: 4;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.search form {
+  display: flex;
+  gap: 8px;
+  max-width: 640px;
+  padding: 6px 12px;
+}
+
+/* 字級不小於 16px，iOS 點選時才不會自動放大頁面。 */
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 10px;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+}
+
+.search ::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+/* 疊在地圖上，右側留給縮放鈕。輸入時顯示說明，有結果時才一直開著。 */
+.search-panel {
+  position: absolute;
+  top: 100%;
+  left: 10px;
+  width: min(480px, calc(100% - 76px));
+  max-height: 50dvh;
+  padding: 4px 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.search:not(:has(input:focus)) .search-panel:not(.is-open) {
+  display: none;
+}
+
+.search-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.search-status .button {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+}
+
+.search li button {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 8px 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.search li .muted {
+  display: block;
+}
+
+.search a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--accent);
 }
 
 /* ---------------------------------------------------------------- 地圖 */

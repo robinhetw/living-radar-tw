@@ -3,9 +3,11 @@ import AboutDialog from './components/AboutDialog';
 import AppHeader from './components/AppHeader';
 import DevSourceToggles from './components/DevSourceToggles';
 import MapView from './components/MapView';
+import SearchBox from './components/SearchBox';
 import ShareNotices from './components/ShareNotices';
 import SidePanel from './components/SidePanel';
 import type { PointId } from './config/axes';
+import { GEOCODER_ENABLED } from './config/geocoder';
 import { CALIBRATION_POINTS } from './config/scoring';
 import {
   AXIS_KINDS,
@@ -63,7 +65,7 @@ export default function App() {
   /** 使用者操作過才改網址，單純開啟頁面不會改動。 */
   const hasInteracted = useRef(false);
 
-  const { states, features, failed, queryLive } = useEngine(points, failedSources);
+  const { states, features, failed, queryLive, locate } = useEngine(points, failedSources);
   const { committed } = states[activePoint];
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -161,6 +163,14 @@ export default function App() {
     <>
       <div className={expanded ? 'app is-expanded' : 'app'}>
         <AppHeader onShare={share} onOpenAbout={() => aboutRef.current?.showModal()} />
+        {GEOCODER_ENABLED && (
+          <SearchBox
+            activePoint={activePoint}
+            points={points}
+            locate={locate}
+            onPick={(place) => commitPosition(activePoint, roundPosition(place))}
+          />
+        )}
         <MapView
           points={points}
           activePoint={activePoint}
