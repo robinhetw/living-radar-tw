@@ -19,6 +19,11 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return Math.hypot((a.lat - b.lat) * METERS_PER_DEG_LAT, (a.lng - b.lng) * METERS_PER_DEG_LNG);
 }
 
+/** 到設施的距離；有多個取樣點時取最近的。 */
+export function nearestDistanceM(from: LatLng, to: LatLng & { samples?: LatLng[] }): number {
+  return Math.min(...(to.samples ?? [to]).map((sample) => distanceM(from, sample)));
+}
+
 /** 由 origin 往東 eastM、往北 northM 公尺的座標。 */
 export function offsetM(origin: LatLng, eastM: number, northM: number): LatLng {
   return {

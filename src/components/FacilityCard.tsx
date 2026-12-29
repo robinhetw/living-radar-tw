@@ -17,7 +17,8 @@ export default function FacilityCard({ point, items, onMove, onClose }: Props) {
   const close = useEffectEvent(onClose);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      // 對話框開啟時，Esc 只關閉對話框。
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) close();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);

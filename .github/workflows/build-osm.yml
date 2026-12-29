@@ -1,0 +1,159 @@
+# 手動執行：下載 Geofabrik 台灣圖資，切出雙北，轉成 osm.json。
+#
+# 交付方式：publish job 把 osm.json 與 osm-meta.json 提交到獨立的 osm-data 分支（與 main 沒有共同歷史），
+# 本機用 git fetch 即可取得。一律一般推送，不強制覆寫。整包 pbf 只存在 runner 的暫存空間。
+# 只有這個 job 有寫入權限，而且只在從 main 執行時啟動；從其他分支執行時只會產生 artifact。
+name: Build OSM points
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-osm
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # 指定 bash 時 GitHub 會加上 -e -o pipefail。
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Test the normaliser
+        run: node --experimental-strip-types --test scripts/osm/osm.test.ts
+
+      - name: Install osmium-tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends osmium-tool
+          osmium --version
+
+      - name: Download the Taiwan extract
+        working-directory: ${{ runner.temp }}
+        run: |
+          fetch() { curl --proto '=https' --fail --silent --show-error --location --retry 3 --connect-timeout 30 "$@"; }
+
+          # latest 會轉到當日檔。先取得當日檔名，pbf 與 md5 才不會剛好跨越每日更新。
+          url="$(fetch --head --max-time 60 --output /dev/null --write-out '%{url_effective}' \
+            https://download.geofabrik.de/asia/taiwan-latest.osm.pbf)"
+          if [[ ! "$url" =~ ^https://download\.geofabrik\.de/asia/(taiwan/)?(taiwan-[0-9]{6}\.osm\.pbf)$ ]]; then
+            echo '::error::Geofabrik 的轉址結果不是預期的當日檔'
+            exit 1
+          fi
+          name="${BASH_REMATCH[2]}"
+
+          fetch --max-time 60 --max-filesize 1000 --output pbf.md5 "$url.md5"
+          if [[ ! "$(cat pbf.md5)" =~ ^[0-9a-f]{32}\ \ "$name"$ ]]; then
+            echo '::error::md5 檔的格式不符'
+            exit 1
+          fi
+          fetch --max-time 1200 --max-filesize 1000000000 --output "$name" "$url"
+          md5sum --check --strict pbf.md5
+          mv "$name" taiwan.osm.pbf
+
+      - name: Extract, filter and normalise
+        env:
+          SCRIPTS: ${{ github.workspace }}/scripts/osm
+        working-directory: ${{ runner.temp }}
+        run: |
+          osm() { node --experimental-strip-types "$SCRIPTS/build.ts" "$@"; }
+
+          timestamp="$(osmium fileinfo --get header.option.osmosis_replication_timestamp taiwan.osm.pbf)"
+          extent="$(osm extent)"
+          osmium extract --strategy smart --bbox "$extent" --output area.osm.pbf taiwan.osm.pbf
+          osmium tags-filter --expressions "$SCRIPTS/filters.txt" --output filtered.osm.pbf area.osm.pbf
+          osmium export --output-format geojsonseq --add-unique-id type_id --output features.geojsonseq filtered.osm.pbf
+          osm build features.geojsonseq osm "$timestamp"
+
+          {
+            echo '### OSM points'
+            echo '```json'
+            cat osm/osm-meta.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: osm-points
+          path: |
+            ${{ runner.temp }}/osm/osm.json
+            ${{ runner.temp }}/osm/osm-meta.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osm-points
+          path: ${{ runner.temp }}/osm
+
+      - name: Verify again before publishing
+        run: node --experimental-strip-types scripts/osm/build.ts verify "$RUNNER_TEMP/osm"
+
+      # 在另一個 repo 操作，不會帶到 main 的內容；推送目標固定為 osm-data。
+      # 分支已存在就接在最新的 commit 後面，否則建立沒有歷史的新分支。若執行期間有人先推送，
+      # 一般推送會被拒絕而失敗，不會蓋掉對方的內容，重新執行即可。
+      # Token 只經由環境變數交給 git，不出現在參數、URL 或設定檔。
+      - name: Publish to the osm-data branch
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          branch=refs/heads/osm-data
+          work="$(mktemp -d)"
+          git init --quiet --initial-branch=osm-data "$work"
+          cd "$work"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # shellcheck disable=SC2016 # 刻意不展開，由 git 執行時才讀環境變數
+          git config credential.helper '!f() { echo username=x-access-token; echo "password=$PUSH_TOKEN"; }; f'
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+
+          # 先存進變數，查詢失敗時才會中止，而不是被當成分支不存在。
+          existing="$(git ls-remote origin "$branch")"
+          if [[ -n "$existing" ]]; then
+            git fetch --quiet --depth=1 origin "$branch"
+            git reset --quiet --hard FETCH_HEAD
+          fi
+
+          result="$(node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/osm/build.ts" compare "$RUNNER_TEMP/osm" "$work")"
+          if [[ "$result" == unchanged ]]; then
+            echo '資料與已發布的相同，不提交。'
+            exit 0
+          fi
+
+          cp --remove-destination "$RUNNER_TEMP/osm/osm.json" "$RUNNER_TEMP/osm/osm-meta.json" "$work"
+          git add osm.json osm-meta.json
+          git commit --quiet --message 'data: update OSM points'
+          git push --quiet origin "HEAD:$branch"

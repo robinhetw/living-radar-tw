@@ -42,6 +42,18 @@ export const KIND_SOURCE: Record<Kind, SourceId> = {
   airStation: 'air',
 };
 
+/** OpenStreetMap 檔案內的類別。 */
+export const OSM_KINDS = [
+  'supermarket',
+  'convenience',
+  'elevatedRoad',
+  'nightMarket',
+  'temple',
+  'gasStation',
+  'substation',
+  'funeral',
+] as const satisfies readonly Kind[];
+
 /** 明細依軸分組；同一軸內依此順序顯示。 */
 export const AXIS_KINDS = {
   transit: ['rail', 'bus', 'youbike'],
@@ -55,11 +67,26 @@ export interface Facility extends LatLng {
   id: number;
   kind: Kind;
   name: string;
+  /**
+   * 大型墓地與夜市沿範圍取樣的位置。距離以最近的取樣點計算，
+   * lat、lng 是其中一點，只用來在地圖上標示。
+   */
+  samples?: LatLng[];
+}
+
+/** PM2.5 月均值的簡單平均（μg/m³）與有效月數。 */
+export interface Pm25History {
+  avg12: number;
+  months12: number;
+  avg36: number;
+  months36: number;
 }
 
 export interface AirStation {
   aqi: number;
   ageHours: number;
+  /** 只供參考，不計分；沒有資料時為 null。 */
+  pm25: Pm25History | null;
 }
 
 export type NearbyItem = Facility & { distanceM: number };
@@ -75,7 +102,7 @@ export type FacilityDetail = { status: 'missing' } | { status: 'empty' } | { sta
 
 export type AirDetail =
   | { status: 'missing' }
-  | { status: 'ok'; station: NearbyItem; aqi: number; ageHours: number; far: boolean; stale: boolean };
+  | ({ status: 'ok'; station: NearbyItem; far: boolean; stale: boolean } & AirStation);
 
 export type HazardDetail = { status: 'missing' } | { status: 'ok'; liquefaction: Level; flood: Level };
 
@@ -83,6 +110,7 @@ export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
   air: AirDetail;
   disaster: HazardDetail;
   district: District;
+  /** null 為載入失敗。 */
   rent: RentRecord | null;
 };
 
@@ -112,6 +140,8 @@ export interface Query {
 
 export type EngineMessage =
   | { type: 'facilities'; facilities: Facility[] }
+  /** 必要的資料無法載入，之後不會再有結果。 */
+  | { type: 'error' }
   | {
       type: 'result';
       seq: number;

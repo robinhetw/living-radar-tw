@@ -1,3 +1,5 @@
+import { PENDING_AXES } from '../config/sources';
+
 type Props = { onShare: () => void; onOpenAbout: () => void };
 
 export default function AppHeader({ onShare, onOpenAbout }: Props) {
@@ -14,9 +16,12 @@ export default function AppHeader({ onShare, onOpenAbout }: Props) {
           </button>
         </div>
       </div>
-      <p className="demo-notice">
-        <strong>示意資料</strong>：分數、租金與地點皆非真實
-      </p>
+      {PENDING_AXES.length > 0 && (
+        <p className="pending-notice">
+          <strong>部分資料尚未接入</strong>：{PENDING_AXES.map((axis) => axis.shortName).join('、')}
+          暫不計分
+        </p>
+      )}
     </header>
   );
 }

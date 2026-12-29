@@ -1,0 +1,65 @@
+/** 使用 public/data/ 內實際提交的檔案，不需要 raw-data/。 */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { PENDING_SOURCES } from '../config/sources.ts';
+import { CALIBRATION_POINTS } from '../config/scoring.ts';
+import { createEvaluator } from './evaluate.ts';
+import { loadDataset, readAqi, type ReadJson } from './load.ts';
+
+const now = new Date('2026-12-29T12:00:00+08:00');
+const readCommitted: ReadJson = async (file) => JSON.parse(readFileSync(`public/data/${file}`, 'utf8'));
+const failing =
+  (...names: string[]): ReadJson =>
+  (file) =>
+    names.includes(file) ? Promise.reject(new Error('HTTP 404')) : readCommitted(file);
+
+test('committed files load, and the calibration points fall in their districts', async () => {
+  const dataset = await loadDataset(readCommitted, now);
+  assert.deepEqual(dataset.failedSources, PENDING_SOURCES);
+  const evaluate = createEvaluator(dataset);
+  // 已知限制：西門站實際在萬華區，但所在的 100m 方格有一半以上屬於中正區。
+  const expected = ['士林區', '士林區', '中正區', '中正區', '板橋區'];
+  CALIBRATION_POINTS.forEach((point, i) => {
+    const { evaluation, detail } = evaluate(point, [], true);
+    assert.equal(detail?.district.name, expected[i]);
+    assert.ok(detail?.rent?.wholeUnit);
+    assert.ok(evaluation.status === 'ok' && evaluation.scores.transit !== null);
+    assert.ok(evaluation.scores.disaster !== null);
+  });
+});
+
+test('districts without published rents stay empty', async () => {
+  const evaluate = createEvaluator(await loadDataset(readCommitted, now));
+  const wulai = evaluate({ lat: 24.8652, lng: 121.5505 }, [], true).detail;
+  assert.equal(wulai?.district.name, '烏來區');
+  assert.deepEqual(wulai.rent, { wholeUnit: null, studio: null });
+});
+
+test('a missing or broken file only marks its own source', async (t) => {
+  t.mock.method(console, 'warn', () => undefined);
+  const missing = await loadDataset(failing('bus.json', 'rent.json'), now);
+  assert.deepEqual(missing.failedSources, [...PENDING_SOURCES, 'bus']);
+  assert.equal(missing.rents, null);
+  const broken = await loadDataset(
+    async (file) => (file === 'hazard.json' ? { rows: 1, cols: 1 } : readCommitted(file)),
+    now,
+  );
+  assert.deepEqual(broken.failedSources, [...PENDING_SOURCES, 'hazard']);
+});
+
+test('without the district file nothing can be scored', async () => {
+  await assert.rejects(loadDataset(failing('district.json'), now));
+});
+
+test('AQI: age comes from the time zone offset, and stations without a reading are skipped', () => {
+  const station = { id: '1', name: '甲', lat: 25, lng: 121.5 };
+  const publishedAt = '2026-12-29T09:00:00+08:00';
+  const read = readAqi(
+    { publishedAt, stations: [{ ...station, aqi: null as unknown as number }, { ...station, id: '2', aqi: 41 }] },
+    now,
+  );
+  assert.deepEqual(read.map((s) => [s.id, s.point.name, s.reading.aqi, s.reading.ageHours]), [['2', '甲測站', 41, 3]]);
+  assert.throws(() => readAqi({ publishedAt: 'x', stations: [{ ...station, aqi: 1 }] }, now));
+  assert.throws(() => readAqi({ publishedAt, stations: [] }, now));
+});

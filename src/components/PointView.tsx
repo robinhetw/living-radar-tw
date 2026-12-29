@@ -37,9 +37,7 @@ export default function PointView({ point, position, state, selectedId, onSelect
       ) : (
         <>
           <section className="card">
-            <h2>
-              六軸評分 <span className="sample-tag">示意</span>
-            </h2>
+            <h2>六軸評分</h2>
             <ScoreRadar point={point} scores={scores} />
             <dl className="score-list">
               {AXES.map((axis) => (

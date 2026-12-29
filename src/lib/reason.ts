@@ -2,10 +2,12 @@
 import type { AxisId } from '../config/axes.ts';
 import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels.ts';
 import { AIR, NUISANCE, QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring.ts';
+import { PENDING_AXES } from '../config/sources.ts';
 import type { AxisInputs } from '../engine/types.ts';
 import type { Score } from './score.ts';
 
 const MISSING_REASON = '資料缺漏，此軸不計分';
+const PENDING_REASON = '部分資料尚未接入，此軸暫不計分';
 const SCAN = `${SCAN_RADIUS_M} 公尺內`;
 
 function meters(m: number): string {
@@ -23,9 +25,10 @@ function counts(items: [n: number, unit: string, name: string][]): string {
 /** score 必須與 inputs 來自同一次計算。 */
 export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): string {
   if (score === null) {
-    return axis === 'air' && inputs.air && inputs.air.ageHours > AIR.expireAfterHours
-      ? `最近測站的資料已超過 ${AIR.expireAfterHours} 小時，此軸不計分`
-      : MISSING_REASON;
+    if (axis === 'air' && inputs.air && inputs.air.ageHours > AIR.expireAfterHours) {
+      return `最近測站的資料已超過 ${AIR.expireAfterHours} 小時，此軸不計分`;
+    }
+    return PENDING_AXES.some(({ id }) => id === axis) ? PENDING_REASON : MISSING_REASON;
   }
 
   switch (axis) {

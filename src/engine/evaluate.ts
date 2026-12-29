@@ -9,9 +9,8 @@ import {
 } from '../config/scoring.ts';
 import { distanceM, type LatLng } from '../lib/geo.ts';
 import { cellIndex, decodeCell } from '../lib/grid.ts';
-import { findRent } from '../lib/rent.ts';
 import { scoreInputs } from '../lib/score.ts';
-import type { Dataset } from './fakeData.ts';
+import type { Dataset } from './load.ts';
 import {
   AXIS_KINDS,
   KIND_SOURCE,
@@ -28,8 +27,8 @@ import {
 
 const ITEMS_PER_KIND = 5;
 
-/** 以名稱去重的類別：公車去返程站牌同名；高架道路是同一條路的多個取樣點。 */
-const DEDUPE_BY_NAME = new Set<Kind>(['bus', 'elevatedRoad']);
+/** 以名稱去重的類別：公車去返程站牌同名；共構車站的各系統同名；高架道路是同一條路的多個取樣點。 */
+const DEDUPE_BY_NAME = new Set<Kind>(['bus', 'rail', 'elevatedRoad']);
 
 export type Evaluate = (
   position: LatLng,
@@ -37,28 +36,41 @@ export type Evaluate = (
   withDetail: boolean,
 ) => { evaluation: Evaluation; detail: PointDetail | null };
 
-export function createEvaluator({ facilities, airStations, grid, rents }: Dataset): Evaluate {
+export function createEvaluator(dataset: Dataset): Evaluate {
+  const { facilities, airStations, grid, rents } = dataset;
   // 索引用公尺座標，neighbors 的距離才會與 distanceM 一致。
-  const index = new Flatbush(facilities.length);
-  for (const f of facilities) index.add(f.lng * METERS_PER_DEG_LNG, f.lat * METERS_PER_DEG_LAT);
-  index.finish();
+  /** 索引內的每一點；大型設施有多個取樣點，都指向同一筆設施。 */
+  const samples = facilities.flatMap((facility) =>
+    (facility.samples ?? [facility]).map(({ lat, lng }) => ({ facility, lat, lng })),
+  );
+  // Flatbush 不接受 0 筆，所有點位檔案都失敗時不建立索引。
+  const index = samples.length > 0 ? new Flatbush(samples.length) : null;
+  for (const s of samples) index?.add(s.lng * METERS_PER_DEG_LNG, s.lat * METERS_PER_DEG_LAT);
+  index?.finish();
+  const stations = facilities.filter((f) => airStations.has(f.id));
 
-  function neighbors(p: LatLng, limit: number, radiusM: number, kind?: Kind): NearbyItem[] {
-    return index
-      .neighbors(
-        p.lng * METERS_PER_DEG_LNG,
-        p.lat * METERS_PER_DEG_LAT,
-        limit,
-        radiusM,
-        kind && ((i) => facilities[i]!.kind === kind),
-      )
-      .map((i) => ({ ...facilities[i]!, distanceM: distanceM(p, facilities[i]!) }));
+  /** 半徑內的設施，由近到遠；同一設施只取最近的取樣點。 */
+  function neighbors(p: LatLng, radiusM: number): NearbyItem[] {
+    const found =
+      index?.neighbors(p.lng * METERS_PER_DEG_LNG, p.lat * METERS_PER_DEG_LAT, Infinity, radiusM) ?? [];
+    const nearest = new Map<number, NearbyItem>();
+    for (const i of found) {
+      const { facility } = samples[i]!;
+      if (!nearest.has(facility.id)) {
+        nearest.set(facility.id, { ...facility, distanceM: distanceM(p, samples[i]!) });
+      }
+    }
+    return [...nearest.values()];
+  }
+
+  function nearestStation(p: LatLng): NearbyItem | undefined {
+    return stations.map((s) => ({ ...s, distanceM: distanceM(p, s) })).sort((a, b) => a.distanceM - b.distanceM)[0];
   }
 
   /** 半徑內的設施依類別分組，每組由近到遠。 */
   function findNearby(p: LatLng): Map<Kind, NearbyItem[]> {
     const groups = new Map<Kind, NearbyItem[]>();
-    for (const item of neighbors(p, Infinity, RAIL_SEARCH_RADIUS_M)) {
+    for (const item of neighbors(p, RAIL_SEARCH_RADIUS_M)) {
       if (item.kind !== 'rail' && item.distanceM > SCAN_RADIUS_M) continue;
       const group = groups.get(item.kind);
       if (!group) groups.set(item.kind, [item]);
@@ -75,16 +87,14 @@ export function createEvaluator({ facilities, airStations, grid, rents }: Datase
     const district = districtByCode(code);
     if (district === null) return { evaluation: { status: 'outside' }, detail: null };
 
-    const failed = new Set(failedSources);
+    const failed = new Set([...dataset.failedSources, ...failedSources]);
     const nearby = findNearby(position);
     const isMissing = (kind: Kind) => failed.has(KIND_SOURCE[kind]);
     const count = (kind: Kind) => (isMissing(kind) ? null : (nearby.get(kind)?.length ?? 0));
     const nearestM = (kind: Kind) =>
       isMissing(kind) ? null : (nearby.get(kind)?.[0]?.distanceM ?? Infinity);
 
-    const station = failed.has('air')
-      ? undefined
-      : neighbors(position, 1, Infinity, 'airStation')[0];
+    const station = failed.has('air') ? undefined : nearestStation(position);
     const reading = (station && airStations.get(station.id)) ?? null;
     const hazard = failed.has('hazard') ? null : { liquefaction, flood };
 
@@ -150,7 +160,7 @@ export function createEvaluator({ facilities, airStations, grid, rents }: Datase
         air,
         disaster: hazard ? { status: 'ok', ...hazard } : { status: 'missing' },
         district,
-        rent: findRent(rents, district),
+        rent: rents?.[code - 1] ?? null,
       },
     };
   };

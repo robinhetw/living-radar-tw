@@ -74,6 +74,7 @@ export interface MapController {
   revealTarget(): void;
   /** 讓目前地點的 500m 圓圈完整顯示。 */
   fitCircle(): void;
+  focusPoint(point: PointId): void;
   destroy(): void;
 }
 
@@ -322,8 +323,8 @@ export function createMapController(
     }
 
     element.addEventListener('pointerdown', (down) => {
-      if (down.button !== 0 || !down.isPrimary) return;
-      stopDrag?.();
+      // 拖曳中落下的第二個指標不處理，原本的拖曳繼續到放開為止。
+      if (down.button !== 0 || !down.isPrimary || stopDrag !== null) return;
       const listeners = new AbortController();
       const { signal } = listeners;
       const tip = map.project(marker.getLngLat());
@@ -517,6 +518,7 @@ export function createMapController(
       );
     },
     fitCircle,
+    focusPoint: (point) => pins[point].getElement().focus({ preventScroll: true }),
     destroy() {
       stopDrag?.();
       timeout.destroy();

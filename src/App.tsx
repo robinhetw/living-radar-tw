@@ -16,7 +16,7 @@ import {
   type SourceId,
 } from './engine/types';
 import { useEngine } from './engine/useEngine';
-import { distanceM, roundPosition, type LatLng } from './lib/geo';
+import { nearestDistanceM, roundPosition, type LatLng } from './lib/geo';
 import { buildShareUrl, parseUrlState } from './lib/urlState';
 
 const TOAST_MS = 6000;
@@ -74,7 +74,7 @@ export default function App() {
   const activePosition = roundPosition(points[activePoint]);
   const inspectedItems: NearbyItem[] = (inspected?.facilities ?? []).map((f) => ({
     ...f,
-    distanceM: distanceM(activePosition, f),
+    distanceM: nearestDistanceM(activePosition, f),
   }));
 
   const listTarget =

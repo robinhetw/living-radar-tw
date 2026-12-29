@@ -30,6 +30,7 @@ export default function MapView(props: Props) {
     props;
   const target = facilities?.find((f) => f.id === inspected[0]?.id) ?? listTarget;
   const containerRef = useRef<HTMLDivElement>(null);
+  const cardAreaRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<MapController | null>(null);
   const [status, setStatus] = useState<MapStatus | 'unavailable'>('loading');
   const [dotsVisible, setDotsVisible] = useState(true);
@@ -94,6 +95,13 @@ export default function MapView(props: Props) {
     };
   }, [controller, drawerExpanded]);
 
+  /** 卡片消失後，原本在卡片內的鍵盤焦點移到大頭針，可接著用方向鍵微調。 */
+  function leaveCard(action: () => void) {
+    const hadFocus = cardAreaRef.current?.contains(document.activeElement);
+    action();
+    if (hadFocus) controller?.focusPoint(activePoint);
+  }
+
   return (
     <main className="map" aria-label="地圖">
       <div ref={containerRef} className="map-canvas" />
@@ -111,13 +119,13 @@ export default function MapView(props: Props) {
           </p>
         )}
       </div>
-      <div className="map-overlay is-bottom" aria-live="polite">
+      <div ref={cardAreaRef} className="map-overlay is-bottom" aria-live="polite">
         {inspected.length > 0 ? (
           <FacilityCard
             point={activePoint}
             items={inspected}
-            onMove={props.onMoveToInspected}
-            onClose={props.onCloseInspected}
+            onMove={() => leaveCard(props.onMoveToInspected)}
+            onClose={() => leaveCard(props.onCloseInspected)}
           />
         ) : (
           props.showHint && (

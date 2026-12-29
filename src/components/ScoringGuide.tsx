@@ -45,11 +45,12 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
   transit: {
     intro: '從 0 分往上加，附近大眾運輸越多越高。',
     rules: [
-      `最近的捷運、台鐵或高鐵車站最高 ${TRANSIT.rail.points} 分：${TRANSIT.rail.fullWithinM} 公尺內得滿分，越遠越低，${TRANSIT.rail.zeroAtM} 公尺以上不加分。`,
+      `最近的捷運、輕軌、台鐵或高鐵車站最高 ${TRANSIT.rail.points} 分：${TRANSIT.rail.fullWithinM} 公尺內得滿分，越遠越低，${TRANSIT.rail.zeroAtM} 公尺以上不加分。`,
       upTo(TRANSIT.bus, '個', '公車站'),
       upTo(TRANSIT.youbike, '個', 'YouBike 站'),
     ],
-    limit: '只看最近一個車站，多線或多鐵共構不會額外加分。同名的公車站牌算一站。',
+    limit:
+      '只看最近一個車站，多線或多鐵共構不會額外加分。同名的公車站牌算一站。',
   },
   shopping: {
     intro: '從 0 分往上加，附近商店越多越高。',
@@ -68,14 +69,15 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
       penalty(QUIET.nightMarket, KIND_NAMES.nightMarket),
       `宮廟最多扣 ${QUIET.temple.maxPenalty} 分：${SCAN_RADIUS_M} 公尺內有 ${QUIET.temple.cap} 間以上全扣，較少則按比例計算。`,
     ],
-    limit: '不是實測的噪音分貝，也不包含一般道路、施工或鄰居的聲音。',
+    limit:
+      '不是實測的噪音分貝，也不包含一般道路、施工或鄰居的聲音。宮廟不包含教會、佛堂與佛教寺院。大型夜市從範圍邊緣計算距離。',
   },
   nuisance: {
     intro: '從 100 分往下扣，每一類只看最近的一處。',
     rules: (Object.keys(NUISANCE) as (keyof typeof NUISANCE)[]).map((kind) =>
       penalty(NUISANCE[kind], KIND_NAMES[kind]),
     ),
-    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。',
+    limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大型墓地從範圍邊緣計算距離。',
   },
   disaster: {
     intro: '從 100 分往下扣，只看所選位置所在的 100 公尺方格。',
@@ -84,7 +86,7 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
       `土壤液化：${liquefactionText}。`,
     ],
     limit:
-      '沒有液化評估資料的地方不扣分，但代表風險未知，不等於安全。不包含山崩、土石流與斷層，山坡地的分數可能偏高。',
+      `方格內有四分之一以上的面積達到某個等級，就採用該等級，因此邊界附近可能比原始圖資高或低一級。「${LIQUEFACTION_TEXT[0]}」不扣分，但不等於沒有風險。不包含山崩、土石流與斷層，山坡地的分數可能偏高。`,
   },
 };
 
@@ -100,6 +102,10 @@ export default function ScoringGuide() {
         <li>本站不計算總分。每個人在意的事不同，加總反而容易誤導。</li>
         <li>某個面向的資料只要有一部分載入失敗，就顯示「{MISSING_TEXT}」，不會當成 0 分。</li>
         <li>距離是直線距離，不是步行距離。</li>
+        <li>
+          行政區以 100 公尺方格判斷，採用方格內面積最大的區。約 0.7%
+          的面積會因為靠近區界而顯示隔壁的區，租金也會跟著變。例如西門站在萬華區，卻顯示中正區。
+        </li>
         <li>權重與距離是依常理設定的初版，尚未用真實資料校正，之後可能調整。</li>
       </ul>
       {AXES.map(({ id, name }) => (

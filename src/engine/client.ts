@@ -44,6 +44,10 @@ export function createEngine(handlers: Handlers): Engine {
       handlers.onFacilities(data.facilities);
       return;
     }
+    if (data.type === 'error') {
+      handlers.onError();
+      return;
+    }
     const slot = slots[data.point];
     slot.busy = false;
     if (slot.waiting) {

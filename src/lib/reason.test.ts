@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AXES } from '../config/axes.ts';
-import { AIR, CALIBRATION_POINTS } from '../config/scoring.ts';
+import { AXES, type AxisId } from '../config/axes.ts';
+import { AIR } from '../config/scoring.ts';
+import { PENDING_AXES } from '../config/sources.ts';
 import { createEvaluator } from '../engine/evaluate.ts';
-import { createFakeDataset } from '../engine/fakeData.ts';
+import { CENTER, createFixture } from '../engine/fixture.ts';
 import type { AxisInputs } from '../engine/types.ts';
 import { axisReason } from './reason.ts';
 import { scoreInputs } from './score.ts';
@@ -12,11 +13,18 @@ const FAR = Infinity;
 const base: AxisInputs = {
   transit: { railM: 152.4, busStops: 19, youbikeStations: 6 },
   shopping: { supermarkets: 3, convenienceStores: 8 },
-  air: { aqi: 45, ageHours: 2, stationM: 2345 },
+  air: { aqi: 45, ageHours: 2, stationM: 2345, pm25: null },
   quiet: { elevatedRoadM: FAR, nightMarketM: FAR, temples: 0 },
   nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
   disaster: { flood: 0, liquefaction: 2 },
 };
+
+/** 尚未接入的軸用另一句說明；接入後會自動改為比對一般的缺漏說明。 */
+function missing(axis: AxisId): string {
+  return PENDING_AXES.some(({ id }) => id === axis)
+    ? '部分資料尚未接入，此軸暫不計分'
+    : '資料缺漏，此軸不計分';
+}
 
 function reason<A extends keyof AxisInputs>(axis: A, input: AxisInputs[A] = base[axis]): string {
   const inputs = { ...base, [axis]: input };
@@ -46,14 +54,14 @@ test('採買：有與沒有', () => {
 test('空氣：正常、較遠且較舊、過期、缺漏', () => {
   assert.equal(reason('air'), '最近測站（2.3 公里）2 小時前的 AQI 為 45');
   assert.equal(
-    reason('air', { aqi: 45, ageHours: 12, stationM: 15_000 }),
+    reason('air', { aqi: 45, ageHours: 12, stationM: 15_000, pm25: null }),
     '最近測站（15.0 公里）12 小時前的 AQI 為 45，測站較遠，僅供參考，資料較舊',
   );
   assert.equal(
-    reason('air', { aqi: 45, ageHours: AIR.expireAfterHours + 1, stationM: 500 }),
+    reason('air', { aqi: 45, ageHours: AIR.expireAfterHours + 1, stationM: 500, pm25: null }),
     '最近測站的資料已超過 24 小時，此軸不計分',
   );
-  assert.equal(reason('air', null), '資料缺漏，此軸不計分');
+  assert.equal(reason('air', null), missing('air'));
 });
 
 test('安靜與嫌惡：只列出真的會扣分的設施', () => {
@@ -79,10 +87,10 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
   );
 });
 
-test('災害：無液化資料時標示未知，任何等級都不寫「安全」', () => {
+test('災害：未列入液化分級時照實說明，任何等級都不寫「安全」', () => {
   assert.equal(
     reason('disaster', { flood: 0, liquefaction: 0 }),
-    '淹水模擬深度未達 0.3m；無液化評估資料，風險未知',
+    '淹水模擬深度未達 0.3m；未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）',
   );
   assert.equal(
     reason('disaster', { flood: 1, liquefaction: 3 }),
@@ -96,24 +104,21 @@ test('災害：無液化資料時標示未知，任何等級都不寫「安全�
 });
 
 test('任一來源缺漏時整軸都說明不計分', () => {
-  const missing = '資料缺漏，此軸不計分';
-  assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing);
-  assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing);
-  assert.equal(reason('quiet', { elevatedRoadM: null, nightMarketM: 1, temples: 1 }), missing);
-  assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing);
-  assert.equal(reason('disaster', null), missing);
+  assert.equal(reason('transit', { railM: 100, busStops: null, youbikeStations: 3 }), missing('transit'));
+  assert.equal(reason('shopping', { supermarkets: null, convenienceStores: 2 }), missing('shopping'));
+  assert.equal(reason('quiet', { elevatedRoadM: null, nightMarketM: 1, temples: 1 }), missing('quiet'));
+  assert.equal(reason('nuisance', { ...base.nuisance, incinerator: null }), missing('nuisance'));
+  assert.equal(reason('disaster', null), missing('disaster'));
 });
 
-test('每個測點、拖曳中與放開後都有原因，且與分數來自同一次計算', () => {
-  const evaluate = createEvaluator(createFakeDataset());
-  for (const point of CALIBRATION_POINTS) {
-    const live = evaluate(point, [], false).evaluation;
-    assert.deepEqual(live, evaluate(point, [], true).evaluation);
-    assert.ok(live.status === 'ok');
-    assert.deepEqual(scoreInputs(live.inputs), live.scores);
-    for (const { id } of AXES) {
-      const text = axisReason(id, live.inputs, live.scores[id]);
-      assert.doesNotMatch(text, /NaN|Infinity|undefined|null|缺漏/);
-    }
+test('拖曳中與放開後都有原因，且與分數來自同一次計算', () => {
+  const evaluate = createEvaluator(createFixture());
+  const live = evaluate(CENTER, [], false).evaluation;
+  assert.deepEqual(live, evaluate(CENTER, [], true).evaluation);
+  assert.ok(live.status === 'ok');
+  assert.deepEqual(scoreInputs(live.inputs), live.scores);
+  for (const { id } of AXES) {
+    const text = axisReason(id, live.inputs, live.scores[id]);
+    assert.doesNotMatch(text, /NaN|Infinity|undefined|null|不計分/);
   }
 });

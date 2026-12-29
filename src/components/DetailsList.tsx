@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
+import { TRANSIT_CREDIT } from '../config/credits';
+import { FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
 import { RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
 import type {
   AirDetail,
@@ -53,7 +54,8 @@ function Facilities({ axis, detail, ...selection }: Selection & { axis: AxisId; 
       <h4>
         {KIND_NAMES[kind]}
         <span>
-          {kind === 'rail' ? RAIL_SEARCH_RADIUS_M : SCAN_RADIUS_M}m 內 {total} 處
+          {kind === 'rail' ? RAIL_SEARCH_RADIUS_M : SCAN_RADIUS_M}m 內
+          {kind === 'elevatedRoad' && total > 0 ? '最近一點' : ` ${total} 處`}
           {total > items.length && `，列出最近 ${items.length} 處`}
         </span>
       </h4>
@@ -83,6 +85,18 @@ function Air({ detail, ...selection }: Selection & { detail: AirDetail }) {
       <ItemButton item={detail.station} {...selection} />
       {detail.far && <p className="muted">測站較遠，僅供參考</p>}
       {detail.stale && <p className="muted">資料較舊</p>}
+      {detail.pm25 && (
+        <>
+          <h4>同測站 PM2.5 長期平均</h4>
+          <p>
+            近 12 個月 {detail.pm25.avg12}、近 36 個月 {detail.pm25.avg36} μg/m³
+          </p>
+          <p className="muted">
+            只供參考，不列入計分。數字是月均值的簡單平均（有效月數 {detail.pm25.months12} 與{' '}
+            {detail.pm25.months36}），不是官方公布的年平均。
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -105,7 +119,8 @@ function Hazard({ detail }: { detail: HazardDetail }) {
           </dd>
         </div>
       </dl>
-      <p className="muted">淹水情境為 24 小時 500mm 降雨。不含山崩、土石流與斷層。</p>
+      <p className="muted">{FLOOD_DISCLAIMER}</p>
+      <p className="muted">兩項都取自所選位置所在的 100 公尺方格。不含山崩、土石流與斷層。</p>
     </>
   );
 }
@@ -113,9 +128,7 @@ function Hazard({ detail }: { detail: HazardDetail }) {
 export default function DetailsList({ detail, ...selection }: Props) {
   return (
     <section className="card">
-      <h2>
-        周邊明細 <span className="sample-tag">示意</span>
-      </h2>
+      <h2>周邊明細</h2>
       <p className="muted">點選項目可在地圖上標示位置。</p>
       {AXES.map((axis) => (
         <div key={axis.id} className={`details-group is-${axis.id}`}>
@@ -127,6 +140,7 @@ export default function DetailsList({ detail, ...selection }: Props) {
           ) : (
             <Facilities axis={axis.id} detail={detail[axis.id]} {...selection} />
           )}
+          {axis.id === 'transit' && <p className="muted">資料來源：{TRANSIT_CREDIT}</p>}
         </div>
       ))}
     </section>
