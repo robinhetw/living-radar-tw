@@ -47,6 +47,11 @@ export const POINT_RANGE: Partial<Record<OsmKind, readonly [min: number, max: nu
   elevatedRoad: [10_500, 35_000],
   mainRoad: [38_000, 127_000],
 };
+/**
+ * 只靠名稱篩選才找得到的設施（納骨塔、只標商業區的夜市、標成餐廳的 KTV），篩選後至少要有這麼多筆，
+ * 約為 2026-12 實際筆數的三成。低於下限通常代表 filters.txt 的名稱條件沒有作用。
+ */
+export const MIN_NAME_ONLY: Partial<Record<OsmKind, number>> = { funeral: 25, nightMarket: 6, nightlife: 2 };
 const KINDS: readonly OsmKind[] = [...PLACE_KINDS, 'elevatedRoad', 'mainRoad'];
 
 const isRoad = (kind: OsmKind) => kind === 'elevatedRoad' || kind === 'mainRoad';
@@ -125,6 +130,14 @@ export function verify(text: string, now = Date.now()): { file: OsmFile; counts:
     }
   }
   return { file, counts };
+}
+
+/** 確認名稱條件真的有作用；counts 來自 osmium-filter.ts 的 countNameOnly。 */
+export function verifyNameOnly(counts: Partial<Record<OsmKind, number>>): void {
+  for (const [kind, min] of Object.entries(MIN_NAME_ONLY) as [OsmKind, number][]) {
+    const count = counts[kind] ?? 0;
+    if (count < min) throw new Error(`只靠名稱找到的 ${kind} 只有 ${count} 筆，至少應有 ${min} 筆；請檢查 filters.txt 的名稱條件`);
+  }
 }
 
 /** 忽略每次執行都會變的欄位後，兩個資料夾的檔案是否相同；已發布的檔案缺漏或無法解析時視為不同。 */

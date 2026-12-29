@@ -9,7 +9,8 @@ import { distanceM, offsetM } from '../../src/lib/geo.ts';
 import { EXTENT, extentArgument } from './extent.ts';
 import { areaM2, contains, lengthM, representativePoint, sampleLine, sampleWithEnds, toLatLng, type Coord, type Polygon, type Ring } from './geometry.ts';
 import { normalize, type Feature, type OsmPoint } from './normalize.ts';
-import { describe, isUnchanged, MAX_OSM_BYTES, PLACE_RANGE, POINT_RANGE, verify, type OsmFile } from './output.ts';
+import { countNameOnly, parseFilters, stringMatcher } from './osmium-filter.ts';
+import { describe, isUnchanged, MAX_OSM_BYTES, MIN_NAME_ONLY, PLACE_RANGE, POINT_RANGE, verify, verifyNameOnly, type OsmFile } from './output.ts';
 import { isElevated, roadClass } from './roads.ts';
 import { classify, cleanName, type OsmKind, type Tags } from './rules.ts';
 
@@ -169,21 +170,61 @@ test('road class ignores the link suffix and stops at secondary', () => {
   for (const highway of ['tertiary', 'tertiary_link', 'residential', 'pedestrian', 'unclassified', 'toString', undefined]) assert.equal(roadClass({ highway }), null);
 });
 
+const FILTERS = parseFilters(readFileSync('scripts/osm/filters.txt', 'utf8'));
+const passes = (id: string, tags: Tags) => FILTERS.some((line) => line.matches(id, tags));
+
+test('string matching follows osmium: an asterisk is checked before commas', () => {
+  const cases: [expression: string, value: string, expected: boolean][] = [
+    ['fuel', 'fuel', true],
+    ['fuel', 'fuel2', false],
+    ['bar, pub', 'pub', true],
+    ['bar,pub', 'bar,pub', false],
+    ['*', '任何值', true],
+    ['*夜市', '士林夜市牌樓', true],
+    ['*夜市*', '士林夜市牌樓', true],
+    ['士林*', '士林夜市', true],
+    ['士林*', '大士林', false],
+    // 2026-12 的錯誤：逗號與 * 並用時，整串是一個字面值。
+    ['*殯儀館,*納骨', '新北市立殯儀館', false],
+    ['*殯儀館,*納骨', '第二納骨堂', false],
+    ['*殯儀館,*納骨', '殯儀館,*納骨', true],
+  ];
+  for (const [expression, value, expected] of cases) assert.equal(stringMatcher(expression)(value), expected, `${expression} / ${value}`);
+  for (const text of ['a/amenity=fuel', 'n/amenity', 'n/amenity!=fuel', 'amenity=fuel']) assert.throws(() => parseFilters(text), /不支援/);
+  const [ways] = parseFilters('# 註解=*\r\nw/highway=primary  # 道路\r\n');
+  assert.deepEqual(['n1', 'w1', 'a2', 'a3'].map((id) => ways!.matches(id, { highway: 'primary' })), [false, true, true, false]);
+});
+
+test('filters.txt never combines a comma with an asterisk', () => {
+  for (const { text } of FILTERS) {
+    for (const side of text.split('=')) assert.ok(!(side.includes('*') && side.includes(',')), text);
+  }
+});
+
 test('filters.txt lets every accepted feature through', () => {
-  const rules = readFileSync('scripts/osm/filters.txt', 'utf8')
-    .split(/\r?\n/)
-    .map((line) => line.replace(/#.*/, ''))
-    .filter((line) => line.trim() !== '')
-    .map((line) => {
-      const match = /^([nwr]+)\/([^=\s]+)=(\S+)$/.exec(line);
-      assert.ok(match, `unsupported filter line: ${line}`);
-      return { keys: match[2]!.split(','), values: match[3]!.split(',') };
-    });
-  const passes = (tags: Tags) =>
-    rules.some(({ keys, values }) =>
-      keys.some((key) => values.some((v) => (v.startsWith('*') ? tags[key]?.includes(v.slice(1)) : tags[key] === v))),
-    );
-  for (const tags of [...ACCEPTED.map(([, t]) => t), ...ELEVATED, ...ROADS.map(([, highway]) => ({ highway }))]) assert.ok(passes(tags), JSON.stringify(tags));
+  const NAMES: [OsmKind, Tags, string[]][] = [
+    ['funeral', { building: 'yes' }, ['殯儀館', '火化場', '火葬場', '納骨塔', '靈骨樓', '生命紀念館']],
+    ['nightlife', { amenity: 'restaurant' }, ['KTV', 'Ktv', 'ktv', '卡拉OK', '卡拉 ok', '夜店', '舞廳', '錢櫃', '好樂迪', '星聚點']],
+  ];
+  const named = NAMES.flatMap(([kind, tags, words]) => words.map((word): [OsmKind, Tags] => [kind, { ...tags, name: `某${word}二館` }]));
+  for (const [kind, tags] of [...ACCEPTED, ...named]) {
+    assert.equal(classify(tags)?.kind, kind, JSON.stringify(tags));
+    // 點、路徑、封閉路徑的面、關係的面。
+    for (const id of ['n1', 'w1', 'a2', 'a3']) assert.ok(passes(id, tags), `${id} ${JSON.stringify(tags)}`);
+  }
+  for (const tags of [...ELEVATED, ...ROADS.map(([, highway]) => ({ highway }))]) assert.ok(passes('w1', tags), JSON.stringify(tags));
+});
+
+test('name-only places are counted, and too few means the name filters do not work', () => {
+  const nameOnly = countNameOnly(FILTERS);
+  nameOnly.see('n1', { building: 'yes', name: '某某納骨塔' });
+  nameOnly.see('n2', { amenity: 'crematorium', name: '某某火化場' });
+  nameOnly.see('n3', { amenity: 'restaurant', name: '某某KTV' });
+  nameOnly.see('n4', { name: '某某納骨塔停車場', amenity: 'parking' });
+  assert.deepEqual(nameOnly.counts, { funeral: 1, nightlife: 1 });
+  assert.doesNotThrow(() => verifyNameOnly(MIN_NAME_ONLY));
+  assert.throws(() => verifyNameOnly({ ...MIN_NAME_ONLY, funeral: undefined }), /funeral 只有 0 筆/);
+  assert.throws(() => verifyNameOnly({}), /只有 0 筆/);
 });
 
 test('names lose control, bidi and zero-width characters and stop at 40', () => {
