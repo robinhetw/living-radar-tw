@@ -122,6 +122,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
       load('hazard', 'hazard.json', (data: HazardFile) => ({
         liquefaction: unpackLayer(data, data.liquefaction, 3),
         flood: unpackLayer(data, data.flood, 3),
+        slope: unpackLayer(data, data.slope, 3),
       })),
       load('rail', 'rail.json', unpackFile),
       load('bus', 'bus.json', unpackFile),
@@ -159,6 +160,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
       district: code,
       liquefaction: (hazard?.liquefaction[i] ?? 0) as Level,
       flood: (hazard?.flood[i] ?? 0) as Level,
+      slope: (hazard?.slope[i] ?? 0) as Level,
     }),
   );
   return {

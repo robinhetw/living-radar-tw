@@ -98,13 +98,24 @@ test('air is null when expired or invalid, but still scored when only stale', ()
   assert.equal(scoreAir({ aqi: -1, ageHours: 0 }), null);
 });
 
-test('disaster subtracts both level penalties; liquefaction 0 is still scored', () => {
-  for (const liquefaction of [0, 1, 2, 3] as Level[]) {
-    for (const flood of [0, 1, 2, 3] as Level[]) {
-      assert.equal(
-        scoreDisaster({ liquefaction, flood }),
-        100 - DISASTER.liquefactionPenalty[liquefaction] - DISASTER.floodPenalty[flood],
-      );
-    }
+test('disaster: the worst hazard counts in full, the others in part', () => {
+  const clear = { liquefaction: 0, flood: 0, slope: 0 } as const;
+  assert.equal(scoreDisaster(clear), 100);
+  for (const level of [1, 2, 3] as Level[]) {
+    assert.equal(scoreDisaster({ ...clear, liquefaction: level }), 100 - DISASTER.liquefactionPenalty[level]);
+    assert.equal(scoreDisaster({ ...clear, flood: level }), 100 - DISASTER.floodPenalty[level]);
+    assert.equal(scoreDisaster({ ...clear, slope: level }), 100 - DISASTER.slopePenalty[level]);
+  }
+  // 60 + 0.3 × (50 + 40)
+  assert.equal(scoreDisaster({ liquefaction: 3, flood: 3, slope: 3 }), 13);
+});
+
+test('a higher hazard level never raises the disaster score', () => {
+  const levels = [0, 1, 2, 3] as Level[];
+  for (const a of levels) for (const b of levels) for (const c of [1, 2, 3] as Level[]) {
+    const lower = (c - 1) as Level;
+    assert.ok(scoreDisaster({ liquefaction: c, flood: a, slope: b })! <= scoreDisaster({ liquefaction: lower, flood: a, slope: b })!);
+    assert.ok(scoreDisaster({ liquefaction: a, flood: b, slope: c })! <= scoreDisaster({ liquefaction: a, flood: b, slope: lower })!);
+    assert.ok(scoreDisaster({ liquefaction: a, flood: c, slope: b })! <= scoreDisaster({ liquefaction: a, flood: lower, slope: b })!);
   }
 });

@@ -18,7 +18,7 @@ test('every axis is scored from the nearby facilities', () => {
     air: 85,
     quiet: 80, // 100 − 30 × (150 − 90) / 120 − 30 × 1/6
     nuisance: 97, // 15 × (500 − 400) / 450
-    disaster: 55, // 100 − 20 − 25
+    disaster: 68, // 100 − 25 − 0.3 × 25
   });
   assert.equal(detail?.district.name, '中正區');
 });
@@ -121,5 +121,5 @@ test('works when no point file could be loaded', () => {
   const { evaluation } = empty(CENTER, [], true);
   assert.ok(evaluation.status === 'ok');
   assert.equal(evaluation.scores.transit, null);
-  assert.equal(evaluation.scores.disaster, 55);
+  assert.equal(evaluation.scores.disaster, 68);
 });

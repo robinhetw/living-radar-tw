@@ -14,7 +14,7 @@ import type { AirHistoryFile, OsmFile } from '../../src/engine/files.ts';
 import { groupPlaces } from '../../src/engine/load.ts';
 import { OSM_KINDS, type RoadClass } from '../../src/engine/types.ts';
 import { clipToSearchArea } from './clip.ts';
-import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
+import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
 import { packCells, packLines, packPoints } from './pack.ts';
@@ -59,6 +59,12 @@ const cells = buildGrid({
   district: rasterize(features('districts'), districtCode),
   liquefaction: rasterize(features('liquefaction'), liquefactionLevel),
   flood: rasterize(features('flood'), floodLevel),
+  slope: rasterize(
+    Object.entries(SLOPE_SOURCES).flatMap(([name, level]) =>
+      features(name).map(({ geometry }) => ({ geometry, properties: { level } })),
+    ),
+    ({ level }) => Number(level),
+  ),
 });
 const size = { rows: GRID_ROWS, cols: GRID_COLS };
 write('district', { ...size, district: packCells(cells.district, GRID_COLS) });
@@ -66,6 +72,7 @@ write('hazard', {
   ...size,
   liquefaction: packCells(cells.liquefaction, GRID_COLS),
   flood: packCells(cells.flood, GRID_COLS),
+  slope: packCells(cells.slope, GRID_COLS),
 });
 
 // ---------------------------------------------------------------- 交通與焚化廠

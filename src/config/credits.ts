@@ -57,6 +57,20 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     ...OGDL,
   },
   {
+    use: '山崩與地滑',
+    agency: '經濟部地質調查及礦業管理中心',
+    dataset: '地質敏感區範圍數值檔：山崩與地滑（臺北市、新北市）',
+    version: '2015-08-26 公告',
+    ...OGDL,
+  },
+  {
+    use: '土石流與大規模崩塌',
+    agency: '農業部',
+    dataset: '1753 條土石流潛勢溪流影響範圍圖、94 處大規模崩塌潛勢區影響範圍',
+    version: '115 年度',
+    ...OGDL,
+  },
+  {
     use: '焚化廠',
     agency: '環境部',
     dataset: '焚化爐煙囪位置圖',

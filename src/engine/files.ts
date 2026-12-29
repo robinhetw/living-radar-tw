@@ -9,7 +9,7 @@ interface GridSize {
 }
 
 export type DistrictFile = GridSize & { district: string };
-export type HazardFile = GridSize & { liquefaction: string; flood: string };
+export type HazardFile = GridSize & { liquefaction: string; flood: string; slope: string };
 
 /** 同一處的多個取樣點共用名稱「名稱 + 分隔字元 + 編號」；名稱經過清理，不會含有這個字元。 */
 export const PLACE_SEPARATOR = '\t';

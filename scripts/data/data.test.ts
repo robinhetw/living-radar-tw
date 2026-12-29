@@ -6,7 +6,7 @@ import { distanceM, nearestOnLine, offsetM, type LatLng } from '../../src/lib/ge
 import { cellCenter, GRID_COLS, GRID_ROWS } from '../../src/lib/grid.ts';
 import { unpackCells, unpackLines, unpackPoints } from '../../src/lib/packed.ts';
 import { clipToSearchArea } from './clip.ts';
-import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, type Feature } from './grid.ts';
+import { buildGrid, districtCode, floodLevel, liquefactionLevel, rasterize, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { readFileSync } from 'node:fs';
 import { atLeast } from './limits.ts';
 import { supplementNightMarkets, type NightMarket } from './night-markets.ts';
@@ -275,6 +275,7 @@ function grid(layers: { district: Feature[]; liquefaction?: Feature[]; flood?: F
     district: rasterize(layers.district, districtCode),
     liquefaction: rasterize(layers.liquefaction ?? [], liquefactionLevel),
     flood: rasterize(layers.flood ?? [], floodLevel),
+    slope: rasterize([], () => 0),
   });
   return (row: number, col: number) => {
     const i = (ROW + row) * GRID_COLS + COL + col;
@@ -312,6 +313,22 @@ test('a hazard level counts once a quarter of the land in the cell reaches it', 
   // 較深的面積也算在較淺的等級內。
   assert.equal(flood([box(0, 0, 20, 100), '0.5-1.0'], [box(20, 0, 40, 100), '0.3-0.5']), 1);
   assert.equal(flood([box(0, 0, 30, 100), '>3.0'], [box(30, 0, 100, 100), '0.3-0.5']), 3);
+});
+
+test('slope hazards use the same quarter rule, and the more severe source wins', () => {
+  const cells = buildGrid({
+    district: rasterize([feature(polygon(box(0, 0, 200, 100)), songshan)], districtCode),
+    liquefaction: rasterize([], liquefactionLevel),
+    flood: rasterize([], floodLevel),
+    slope: rasterize(
+      [
+        feature(polygon(box(0, 0, 200, 100)), { level: SLOPE_SOURCES.landslide }),
+        feature(polygon(box(0, 0, 30, 100)), { level: SLOPE_SOURCES['debris-flow'] }),
+      ],
+      ({ level }) => Number(level),
+    ),
+  });
+  assert.deepEqual([...cells.slope.slice(ROW * GRID_COLS + COL, ROW * GRID_COLS + COL + 3)], [3, 1, 0]);
 });
 
 test('on the coast only land counts towards the share, and nothing leaks outside the cities', () => {

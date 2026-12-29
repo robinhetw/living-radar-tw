@@ -1,5 +1,5 @@
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES } from '../config/labels';
+import { FAULT_NOTE, FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES, SLOPE_TEXT } from '../config/labels';
 import {
   AIR,
   DISASTER,
@@ -48,6 +48,11 @@ const liquefactionText = DISASTER.liquefactionPenalty
   .filter(Boolean)
   .join('、');
 
+const slopeText = DISASTER.slopePenalty
+  .map((points, i) => (i === 0 ? null : `${SLOPE_TEXT[i]}扣 ${points} 分`))
+  .filter(Boolean)
+  .join('、');
+
 const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> = {
   transit: {
     intro: '從 0 分往上加，附近大眾運輸越多越高。',
@@ -87,13 +92,14 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
     limit: '只包含以上幾類設施；同一類有很多處時不會重複扣分。大型墓地從範圍邊緣計算距離。',
   },
   disaster: {
-    intro: '從 100 分往下扣，只看所選位置所在的 100 公尺方格。',
+    intro: `從 100 分往下扣，只看所選位置所在的 100 公尺方格。同時有幾種災害時，最重的一項全扣，其餘只扣 ${DISASTER.otherShare * 100}%。`,
     rules: [
       `淹水（24 小時下 500 毫米雨量的模擬深度）：${floodText}。`,
       `土壤液化：${liquefactionText}。`,
+      `山崩與土石流：${slopeText}。`,
     ],
     limit:
-      `方格內有四分之一以上的面積達到某個等級，就採用該等級，因此邊界附近可能比原始圖資高或低一級。「${LIQUEFACTION_TEXT[0]}」不扣分，但不等於沒有風險。不包含山崩、土石流與斷層，山坡地的分數可能偏高。`,
+      `方格內有四分之一以上的面積達到某個等級，就採用該等級，因此邊界附近可能比原始圖資高或低一級。「${LIQUEFACTION_TEXT[0]}」不扣分，但不等於沒有風險。山崩敏感區是 2015 年公告的範圍，之後的變動沒有反映。各種災害的輕重是本站的判斷，不是官方標準。${FAULT_NOTE}`,
   },
 };
 

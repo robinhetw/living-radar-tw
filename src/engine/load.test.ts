@@ -62,11 +62,12 @@ test('an empty file or an impossible hazard level is a failure, not a perfect sc
     'one OSM kind': await load('osm.json', (d) => ({ ...d, points: { ...(d.points as unknown as object), funeral: none } })),
     'one road class': await load('osm.json', (d) => ({ ...d, roads: { ...(d.roads as unknown as object), primary: noLines } })),
     'hazard level 4': await load('hazard.json', (d) => ({ ...d, flood: level4 })),
+    'no slope layer': await load('hazard.json', (d) => ({ ...d, slope: cells.toString(36) })),
     'hazard all zero': await load('hazard.json', (d) => ({ ...d, flood: cells.toString(36) })),
   };
   assert.deepEqual(
     Object.values(cases).map(({ failedSources }) => failedSources.at(-1)),
-    ['incinerator', 'osm', 'osm', 'hazard', 'hazard'],
+    ['incinerator', 'osm', 'osm', 'hazard', 'hazard', 'hazard'],
   );
   for (const { failedSources } of Object.values(cases)) assert.equal(failedSources.length, PENDING_SOURCES.length + 1);
   await assert.rejects(load('district.json', (d) => ({ ...d, district: cells.toString(36) })));

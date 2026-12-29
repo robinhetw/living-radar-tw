@@ -21,7 +21,7 @@ const base: AxisInputs = {
     templeM: FAR,
   },
   nuisance: { incinerator: FAR, funeral: FAR, substation: FAR, gasStation: FAR },
-  disaster: { flood: 0, liquefaction: 2 },
+  disaster: { flood: 0, liquefaction: 2, slope: 0 },
 };
 
 /** 尚未接入的軸用另一句說明；接入後會自動改為比對一般的缺漏說明。 */
@@ -108,16 +108,17 @@ test('安靜與嫌惡：只列出真的會扣分的設施', () => {
 
 test('災害：未列入液化分級時照實說明，任何等級都不寫「安全」', () => {
   assert.equal(
-    reason('disaster', { flood: 0, liquefaction: 0 }),
+    reason('disaster', { flood: 0, liquefaction: 0, slope: 0 }),
     '淹水模擬深度未達 0.3m；未列於液化潛勢分級區（多為岩盤／山坡／台地或未調查區）',
   );
   assert.equal(
-    reason('disaster', { flood: 1, liquefaction: 3 }),
+    reason('disaster', { flood: 1, liquefaction: 3, slope: 0 }),
     '淹水模擬深度 0.3–0.5m；土壤液化高潛勢',
   );
+  assert.match(reason('disaster', { flood: 0, liquefaction: 0, slope: 3 }), /；位於土石流影響範圍$/);
   for (const flood of [0, 1, 2, 3] as const) {
     for (const liquefaction of [0, 1, 2, 3] as const) {
-      assert.doesNotMatch(reason('disaster', { flood, liquefaction }), /安全/);
+      assert.doesNotMatch(reason('disaster', { flood, liquefaction, slope: flood }), /安全/);
     }
   }
 });

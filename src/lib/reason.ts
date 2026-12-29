@@ -1,6 +1,6 @@
 /** 每軸一句評分原因。只使用計分當下的輸入，因此不會與畫面上的分數矛盾。 */
 import type { AxisId } from '../config/axes.ts';
-import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES } from '../config/labels.ts';
+import { FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES, SLOPE_TEXT } from '../config/labels.ts';
 import { AIR, NUISANCE, QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring.ts';
 import { PENDING_AXES } from '../config/sources.ts';
 import type { AxisInputs } from '../engine/types.ts';
@@ -82,9 +82,9 @@ export function axisReason(axis: AxisId, inputs: AxisInputs, score: Score): stri
       return `扣分來自${sources.join('、')}`;
     }
     case 'disaster': {
-      const { flood, liquefaction } = inputs.disaster!;
+      const { flood, liquefaction, slope } = inputs.disaster!;
       const soil = `${liquefaction === 0 ? '' : '土壤液化'}${LIQUEFACTION_TEXT[liquefaction]}`;
-      return `淹水模擬深度${flood === 0 ? '' : ' '}${FLOOD_DEPTHS[flood]}；${soil}`;
+      return `淹水模擬深度${flood === 0 ? '' : ' '}${FLOOD_DEPTHS[flood]}；${soil}${slope === 0 ? '' : `；位於${SLOPE_TEXT[slope]}`}`;
     }
   }
 }

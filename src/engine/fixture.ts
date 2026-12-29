@@ -26,7 +26,7 @@ export function createFixture(): Dataset {
   const near = add('airStation', '近的測站', 2000, 0) - 1;
   const far = add('airStation', '遠的測站', 9000, 0) - 1;
   const grid = new Uint16Array(GRID_ROWS * GRID_COLS).fill(
-    encodeCell({ district: 5, liquefaction: 2, flood: 1 }),
+    encodeCell({ district: 5, liquefaction: 2, flood: 1, slope: 0 }),
   );
   return {
     facilities,

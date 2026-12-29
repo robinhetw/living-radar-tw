@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
 import { TRANSIT_CREDIT } from '../config/credits';
-import { FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT } from '../config/labels';
+import { FAULT_NOTE, FLOOD_DEPTHS, FLOOD_DISCLAIMER, KIND_NAMES, LIQUEFACTION_TEXT, SLOPE_TEXT } from '../config/labels';
 import { QUIET, RAIL_SEARCH_RADIUS_M, SCAN_RADIUS_M } from '../config/scoring';
 import type {
   AirDetail,
@@ -142,9 +142,13 @@ function Hazard({ detail }: { detail: HazardDetail }) {
             等級 {detail.liquefaction}：{LIQUEFACTION_TEXT[detail.liquefaction]}
           </dd>
         </div>
+        <div>
+          <dt>山崩與土石流</dt>
+          <dd>{SLOPE_TEXT[detail.slope]}</dd>
+        </div>
       </dl>
       <p className="muted">{FLOOD_DISCLAIMER}</p>
-      <p className="muted">兩項都取自所選位置所在的 100 公尺方格。不含山崩、土石流與斷層。</p>
+      <p className="muted">三項都取自所選位置所在的 100 公尺方格。山崩敏感區為 2015 年公告，土石流與大規模崩塌為 115 年度資料；實際範圍以主管機關公告為準。{FAULT_NOTE}</p>
     </>
   );
 }

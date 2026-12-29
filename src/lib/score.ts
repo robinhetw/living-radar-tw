@@ -6,8 +6,7 @@
  * - 距離為 Infinity：來源正常，但搜尋範圍內沒有這類設施。
  */
 import { AIR, DISASTER, NUISANCE, QUIET, SHOPPING, TRANSIT } from '../config/scoring.ts';
-import type { AxisInputs, RoadClass, Scores } from '../engine/types.ts';
-import type { Level } from './grid.ts';
+import type { AxisInputs, HazardLevels, RoadClass, Scores } from '../engine/types.ts';
 
 export type Score = number | null;
 
@@ -122,13 +121,16 @@ export function scoreNuisance(input: Record<keyof typeof NUISANCE, number | null
   return finish(raw);
 }
 
-export function scoreDisaster(levels: { liquefaction: Level; flood: Level } | null): Score {
+export function scoreDisaster(levels: HazardLevels | null): Score {
   if (levels === null) return null;
-  return finish(
-    100 -
-      DISASTER.liquefactionPenalty[levels.liquefaction] -
-      DISASTER.floodPenalty[levels.flood],
-  );
+  const penalties: number[] = [
+    DISASTER.floodPenalty[levels.flood],
+    DISASTER.slopePenalty[levels.slope],
+    DISASTER.liquefactionPenalty[levels.liquefaction],
+  ];
+  const worst = Math.max(...penalties);
+  const others = penalties.reduce((sum, p) => sum + p, 0) - worst;
+  return finish(100 - worst - DISASTER.otherShare * others);
 }
 
 export function scoreInputs(inputs: AxisInputs): Scores {

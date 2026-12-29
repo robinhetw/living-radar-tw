@@ -20,7 +20,7 @@ import { cellCenter, cellIndex, CELL_M, decodeCell, GRID_COLS, GRID_ROWS } from 
 import { createEvaluator } from '../../src/engine/evaluate.ts';
 import { loadDataset } from '../../src/engine/load.ts';
 import { clipToSearchArea } from './clip.ts';
-import { DISTRICT_SHARE, districtCode, floodLevel, HAZARD_SHARE, liquefactionLevel, type Feature } from './grid.ts';
+import { DISTRICT_SHARE, districtCode, floodLevel, HAZARD_SHARE, liquefactionLevel, SLOPE_SOURCES, type Feature } from './grid.ts';
 import { polygonsOf, SUB } from './raster.ts';
 import { splitLines, type RawRoadPoint } from './roads.ts';
 
@@ -49,7 +49,13 @@ interface Segment {
 
 /** 由原始圖形查詢某點的值，以及某點是否在任何邊界附近。座標換成公尺。 */
 function createTruth(name: string, valueOf: (p: Record<string, unknown>) => number) {
-  const { features } = JSON.parse(readFileSync(`${RAW}/${name}.geojson`, 'utf8')) as { features: Feature[] };
+  return truthOf(readFeatures(name), valueOf);
+}
+
+const readFeatures = (name: string) =>
+  (JSON.parse(readFileSync(`${RAW}/${name}.geojson`, 'utf8')) as { features: Feature[] }).features;
+
+function truthOf(features: Feature[], valueOf: (p: Record<string, unknown>) => number) {
   const rings: { polygon: number; isHole: boolean }[] = [];
   const values: number[] = [];
   const segments: Segment[] = [];
@@ -113,6 +119,12 @@ const layers = {
   district: createTruth('districts', districtCode),
   liquefaction: createTruth('liquefaction', liquefactionLevel),
   flood: createTruth('flood', floodLevel),
+  slope: truthOf(
+    Object.entries(SLOPE_SOURCES).flatMap(([name, level]) =>
+      readFeatures(name).map(({ geometry }) => ({ geometry, properties: { level } })),
+    ),
+    ({ level }) => Number(level),
+  ),
 };
 const dataset = await loadDataset(
   async (file) => JSON.parse(readFileSync(`public/data/${file}`, 'utf8')) as unknown,
@@ -181,7 +193,7 @@ while (checked < CELLS) {
   const mixed = Object.values(layers).some((layer) => layer.isNearEdge(center, CELL_M / 2));
   if (!mixed) continue;
   checked++;
-  const share = { district: new Map<number, number>(), liquefaction: [0, 0, 0, 0], flood: [0, 0, 0, 0] };
+  const share = { district: new Map<number, number>(), liquefaction: [0, 0, 0, 0], flood: [0, 0, 0, 0], slope: [0, 0, 0, 0] };
   let land = 0;
   for (let i = 0; i < SAMPLES * SAMPLES; i++) {
     const p = {
@@ -194,6 +206,7 @@ while (checked < CELLS) {
     share.district.set(code, (share.district.get(code) ?? 0) + 1);
     share.liquefaction[layers.liquefaction.valueAt(p)]!++;
     share.flood[layers.flood.valueAt(p)]!++;
+    share.slope[layers.slope.valueAt(p)]!++;
   }
   const landShare = land / SAMPLES ** 2;
   const nearLimit = (value: number, limit: number) => Math.abs(value - limit) < TOLERANCE;
@@ -207,7 +220,7 @@ while (checked < CELLS) {
   }
   const largest = Math.max(...share.district.values()) / land;
   if ((share.district.get(cell.district) ?? 0) / land < largest - TOLERANCE) mismatches.push(`${row},${col} 行政區`);
-  for (const layer of ['liquefaction', 'flood'] as const) {
+  for (const layer of ['liquefaction', 'flood', 'slope'] as const) {
     const atLeast = (level: number) => share[layer].slice(level).reduce((a, b) => a + b, 0) / land;
     const expected = [3, 2, 1].find((level) => atLeast(level) >= HAZARD_SHARE) ?? 0;
     if (expected === cell[layer]) continue;

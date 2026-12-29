@@ -126,7 +126,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
 
   return (position, failedSources, withDetail) => {
     const cell = cellIndex(position);
-    const { district: code, liquefaction, flood } = decodeCell(cell === null ? 0 : grid[cell]!);
+    const { district: code, ...levels } = decodeCell(cell === null ? 0 : grid[cell]!);
     const district = districtByCode(code);
     if (district === null) return { evaluation: { status: 'outside' }, detail: null };
 
@@ -140,7 +140,7 @@ export function createEvaluator(dataset: Dataset): Evaluate {
 
     const station = failed.has('air') ? undefined : nearestStation(position);
     const reading = (station && airStations.get(station.id)) ?? null;
-    const hazard = failed.has('hazard') ? null : { liquefaction, flood };
+    const hazard = failed.has('hazard') ? null : levels;
 
     const inputs: AxisInputs = {
       transit: {

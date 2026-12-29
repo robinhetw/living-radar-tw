@@ -34,6 +34,16 @@ export const LIQUEFACTION_TEXT = [
   '高潛勢',
 ] as const;
 
+/** 依坡地等級 0–3。 */
+export const SLOPE_TEXT = [
+  '不在山崩敏感區、大規模崩塌或土石流影響範圍內',
+  '山崩與地滑地質敏感區',
+  '大規模崩塌影響範圍',
+  '土石流影響範圍',
+] as const;
+
+export const FAULT_NOTE = '未納入活動斷層，不代表沒有斷層風險。';
+
 /** 顯示淹水等級的地方必須附上，文字不可修改。 */
 export const FLOOD_DISCLAIMER =
   '淹水潛勢圖為經濟部水利署依 24 小時降雨 500 毫米情境模擬的結果，不代表實際淹水情形；僅供防災參考，不得作為土地使用管制或土地開發限制的判定依據。';

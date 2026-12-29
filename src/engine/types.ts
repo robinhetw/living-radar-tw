@@ -2,7 +2,7 @@ import type { AxisId, PointId } from '../config/axes.ts';
 import type { District } from '../config/districts.ts';
 import type { QUIET } from '../config/scoring.ts';
 import type { LatLng } from '../lib/geo.ts';
-import type { Level } from '../lib/grid.ts';
+import type { Cell } from '../lib/grid.ts';
 import type { RentRecord } from '../lib/rent.ts';
 import type { Score } from '../lib/score.ts';
 
@@ -117,7 +117,9 @@ export type AirDetail =
   | { status: 'missing' }
   | ({ status: 'ok'; station: NearbyItem; far: boolean; stale: boolean } & AirStation);
 
-export type HazardDetail = { status: 'missing' } | { status: 'ok'; liquefaction: Level; flood: Level };
+/** 所選位置所在方格的災害等級，意義見 src/lib/grid.ts。 */
+export type HazardLevels = Pick<Cell, 'liquefaction' | 'flood' | 'slope'>;
+export type HazardDetail = { status: 'missing' } | ({ status: 'ok' } & HazardLevels);
 
 export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
   air: AirDetail;
@@ -143,7 +145,7 @@ export interface AxisInputs {
     templeM: number | null;
   };
   nuisance: Record<(typeof AXIS_KINDS)['nuisance'][number], number | null>;
-  disaster: { liquefaction: Level; flood: Level } | null;
+  disaster: HazardLevels | null;
 }
 
 export type Evaluation = { status: 'outside' } | { status: 'ok'; scores: Scores; inputs: AxisInputs };
