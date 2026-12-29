@@ -4,6 +4,7 @@ import { AIR, DISASTER, NUISANCE, QUIET, SHOPPING, TRANSIT } from '../config/sco
 import type { Level } from './grid.ts';
 import {
   decay,
+  grow,
   quietPenalties,
   saturate,
   scoreAir,
@@ -29,6 +30,24 @@ test('saturate caps at 1 and decay is linear between its limits', () => {
   assert.equal(decay(500, 200, 800), 0.5);
   assert.equal(decay(800, 200, 800), 0);
   assert.equal(decay(NONE, 200, 800), 0);
+});
+
+test('grow rises quickly, then slows, and reaches 1 exactly at the cap', () => {
+  assert.equal(grow(0, 20), 0);
+  assert.equal(grow(20, 20), 1);
+  assert.equal(grow(99, 20), 1);
+  assert.equal(Math.round(100 * grow(10, 20)), 73);
+  for (let n = 1; n <= 20; n++) assert.ok(grow(n, 20) > grow(n - 1, 20));
+  for (let n = 2; n <= 20; n++) assert.ok(grow(n, 20) - grow(n - 1, 20) < grow(n - 1, 20) - grow(n - 2, 20));
+});
+
+test('more or closer transport never lowers the score', () => {
+  for (let n = 0; n < 40; n++) {
+    const at = (over: object) => scoreTransit({ railM: 400, busStops: 5, youbikeStations: 5, ...over })!;
+    assert.ok(at({ busStops: n + 1 }) >= at({ busStops: n }));
+    assert.ok(at({ youbikeStations: n + 1 }) >= at({ youbikeStations: n }));
+    assert.ok(at({ railM: 20 * n }) >= at({ railM: 20 * (n + 1) }));
+  }
 });
 
 test('positive axes start at 0 and cap at 100', () => {

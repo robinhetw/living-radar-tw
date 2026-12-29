@@ -13,7 +13,7 @@ test('every axis is scored from the nearby facilities', () => {
   assert.ok(Math.abs(evaluation.inputs.transit.railM! - 90) < 0.01);
   assert.equal(evaluation.inputs.transit.busStops, 2);
   assert.deepEqual(evaluation.scores, {
-    transit: 60, // 50 + 30 × 2/10 + 20 × 1/5
+    transit: 57, // 50 + 30 × grow(2, 25) + 20 × grow(1, 20)
     shopping: 17, // 55/4 + 45/15
     air: 85,
     quiet: 80, // 100 − 30 × (150 − 90) / 120 − 30 × 1/6
@@ -37,7 +37,7 @@ test('a failed source blanks only the axes that depend on it', () => {
   const { evaluation, detail } = failing(CENTER, ['hazard'], true);
   assert.ok(evaluation.status === 'ok');
   assert.deepEqual(evaluation.scores, {
-    transit: 60,
+    transit: 57,
     shopping: null,
     air: 85,
     quiet: null,

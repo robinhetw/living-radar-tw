@@ -10,11 +10,17 @@ import {
   SHOPPING,
   TRANSIT,
 } from '../config/scoring';
+import { grow } from '../lib/score';
 
 /** 分數、距離與上限一律取自 scoring.ts，不另外寫數字。 */
 
 function upTo({ points, cap }: { points: number; cap: number }, unit: string, name: string): string {
   return `${name}最高 ${points} 分：${SCAN_RADIUS_M} 公尺內有 ${cap} ${unit}以上得滿分，較少則按比例計算。`;
+}
+
+function growing({ points, cap }: { points: number; cap: number }, unit: string, name: string): string {
+  const half = Math.round(100 * grow(cap / 2, cap));
+  return `${name}最高 ${points} 分：${SCAN_RADIUS_M} 公尺內越多越高，但增加的幅度越來越小；${cap} ${unit}以上得滿分，有一半時約得 ${half}%。`;
 }
 
 type Falloff = { maxPenalty: number; fullWithinM: number; zeroAtM: number };
@@ -58,11 +64,11 @@ const RULES: Record<AxisId, { intro: string; rules: string[]; limit: string }> =
     intro: '從 0 分往上加，附近大眾運輸越多越高。',
     rules: [
       `最近的捷運、輕軌、台鐵或高鐵車站最高 ${TRANSIT.rail.points} 分：${TRANSIT.rail.fullWithinM} 公尺內得滿分，越遠越低，${TRANSIT.rail.zeroAtM} 公尺以上不加分。`,
-      upTo(TRANSIT.bus, '個', '公車站'),
-      upTo(TRANSIT.youbike, '個', 'YouBike 站'),
+      growing(TRANSIT.bus, '個', '公車站'),
+      growing(TRANSIT.youbike, '個', 'YouBike 站'),
     ],
     limit:
-      '只看最近一個車站，多線或多鐵共構不會額外加分。同名的公車站牌算一站。',
+      '只看最近一個車站，多線或多鐵共構不會額外加分。同名的公車站牌算一站。只數站數、不看班次與路線，班次少的地方分數可能偏高。',
   },
   shopping: {
     intro: '從 0 分往上加，附近商店越多越高。',

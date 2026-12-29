@@ -14,6 +14,11 @@ export function saturate(n: number, cap: number): number {
   return Math.min(n / cap, 1);
 }
 
+/** 邊際遞減：越多越好，但每多一個增加的分數越來越少。 */
+export function grow(n: number, cap: number): number {
+  return Math.min((1 - Math.exp((-2 * n) / cap)) / (1 - Math.exp(-2)), 1);
+}
+
 export function decay(d: number, full: number, zero: number): number {
   if (d <= full) return 1;
   if (d >= zero) return 0;
@@ -42,8 +47,8 @@ export function scoreTransit(input: {
   if (railM === null || busStops === null || youbikeStations === null) return null;
   return finish(
     TRANSIT.rail.points * falloff(railM, TRANSIT.rail) +
-      TRANSIT.bus.points * saturate(busStops, TRANSIT.bus.cap) +
-      TRANSIT.youbike.points * saturate(youbikeStations, TRANSIT.youbike.cap),
+      TRANSIT.bus.points * grow(busStops, TRANSIT.bus.cap) +
+      TRANSIT.youbike.points * grow(youbikeStations, TRANSIT.youbike.cap),
   );
 }
 

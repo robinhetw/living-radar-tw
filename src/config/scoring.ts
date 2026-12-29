@@ -14,6 +14,8 @@
  *
  * 共用函式（d = 距離，單位公尺）
  *   saturate(n, cap)       = min(n / cap, 1)
+ *   grow(n, cap)           = (1 - e^(-2n / cap)) / (1 - e^-2)，n >= cap 時為 1
+ *                            越多越好，但增加的幅度越來越小；達到一半數量約得 73%。
  *   decay(d, full, zero)   = 1                            當 d <= full
  *                          = (zero - d) / (zero - full)   當 full < d < zero
  *                          = 0                            當 d >= zero
@@ -45,17 +47,20 @@ export const RAIL_SEARCH_RADIUS_M = 800;
 
 /**
  * 分數 = rail.points    * decay(最近軌道車站距離, fullWithinM, zeroAtM)
- *      + bus.points     * saturate(500m 內公車站牌數, cap)
- *      + youbike.points * saturate(500m 內 YouBike 站數, cap)
+ *      + bus.points     * grow(500m 內公車站牌數, cap)
+ *      + youbike.points * grow(500m 內 YouBike 站數, cap)
  *
  * - 軌道車站包含捷運、台鐵與高鐵，只看最近一站；轉乘或多鐵共構不加分。
  *   800m 內無站時，此項得 0 分。
  * - 公車以「站名」去重：同名的去返程與多支站牌算 1 站。
+ *   只數站數、不看班次與路線，班次少的郊區與末端站會被高估。
+ * - 上限原為 10 站與 5 站，生活圈內有 54% 與 72% 的地點滿分，住宅巷弄與車站旁分不出來。
+ *   改為 25 站與 20 站後，生活圈的中位數（10 站與 8 站）各約得六成多的分數。
  */
 export const TRANSIT = {
   rail: { points: 50, fullWithinM: 200, zeroAtM: RAIL_SEARCH_RADIUS_M },
-  bus: { points: 30, cap: 10 },
-  youbike: { points: 20, cap: 5 },
+  bus: { points: 30, cap: 25 },
+  youbike: { points: 20, cap: 20 },
 } as const;
 
 // ---------------------------------------------------------------- 2. 採買便利
