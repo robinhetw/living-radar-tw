@@ -45,6 +45,7 @@ export function createFixture(): Dataset {
       wholeUnit: { percentiles: [1, 2, 3], count: 40 },
       studio: null,
     })),
+    ranking: null,
     failedSources: [],
   };
 }

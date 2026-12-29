@@ -1,7 +1,9 @@
 import { AXES, type PointId } from '../config/axes';
+import { RANKING_NOTE } from '../config/labels';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
 import { formatPosition, isSettled } from '../lib/pointName';
+import { rankText } from '../lib/rank';
 import { axisReason } from '../lib/reason';
 import DetailsList from './DetailsList';
 import OutsideNotice from './OutsideNotice';
@@ -30,6 +32,7 @@ export default function PointView(props: Props) {
   const { evaluation, committed } = state;
   const scored = evaluation?.status === 'ok' ? evaluation : null;
   const scores = scored?.scores ?? null;
+  const hasRanks = scored !== null && Object.values(scored.ranks).some((rank) => rank !== null);
   const detail = committed?.detail ?? null;
   return (
     <>
@@ -68,10 +71,13 @@ export default function PointView(props: Props) {
                   <dd className="score-reason">
                     {scored && axisReason(axis.id, scored.inputs, scored.scores[axis.id])}
                   </dd>
+                  {scored?.ranks[axis.id] && (
+                    <dd className="score-rank">{rankText(scored.ranks[axis.id]!)}</dd>
+                  )}
                 </div>
               ))}
             </dl>
-            <p className="muted">每軸 0–100 分，越高越好。</p>
+            <p className="muted">每軸 0–100 分，越高越好。{hasRanks && RANKING_NOTE}</p>
           </section>
           <RentCard detail={detail} />
           {detail && <DetailsList detail={detail} selectedId={selectedId} onSelect={onSelect} />}

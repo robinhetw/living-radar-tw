@@ -1,4 +1,5 @@
 import Flatbush from 'flatbush';
+import { AXES } from '../config/axes.ts';
 import { districtByCode, type District } from '../config/districts.ts';
 import { ROAD_NAMES } from '../config/labels.ts';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../config/scoring.ts';
 import { distanceM, nearestOnLine, type LatLng } from '../lib/geo.ts';
 import { cellIndex, decodeCell } from '../lib/grid.ts';
+import { rankOf } from '../lib/rank.ts';
 import { quietPenalties, scoreInputs } from '../lib/score.ts';
 import type { Dataset } from './load.ts';
 import {
@@ -24,6 +26,7 @@ import {
   type Kind,
   type NearbyItem,
   type PointDetail,
+  type Ranks,
   type RoadClass,
   type SourceId,
 } from './types.ts';
@@ -52,7 +55,7 @@ export function districtAt(grid: Uint16Array, position: LatLng): District | null
 }
 
 export function createEvaluator(dataset: Dataset): Evaluate {
-  const { facilities, roads, airStations, grid, rents } = dataset;
+  const { facilities, roads, airStations, grid, rents, ranking } = dataset;
   // 索引用公尺座標，neighbors 的距離才會與 distanceM 一致。
   /** 索引內的每一點；大型設施有多個取樣點，都指向同一筆設施。 */
   const samples = facilities.flatMap((facility) =>
@@ -173,7 +176,10 @@ export function createEvaluator(dataset: Dataset): Evaluate {
       disaster: hazard,
     };
     const scores = scoreInputs(inputs);
-    const evaluation: Evaluation = { status: 'ok', scores, inputs };
+    const ranks = Object.fromEntries(
+      AXES.map(({ id }) => [id, rankOf(ranking?.[id] ?? [], scores[id])]),
+    ) as Ranks;
+    const evaluation: Evaluation = { status: 'ok', scores, ranks, inputs };
     if (!withDetail) return { evaluation, detail: null };
 
     const quiet = quietPenalties(inputs.quiet);

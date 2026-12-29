@@ -3,6 +3,8 @@ import { AXES, MISSING_TEXT, NO_VALUE, OUTSIDE_TEXT, POINT_IDS, type PointId } f
 import { formatRent, RENT_NOT_PUBLISHED, RENT_PERCENTILES, RENT_TYPES } from '../config/rent';
 import type { PointState } from '../engine/useEngine';
 import type { RentRecord } from '../lib/rent';
+import { RANKING_NOTE } from '../config/labels';
+import { rankText } from '../lib/rank';
 import RentNotes from './RentNotes';
 import ScoreLevel from './ScoreLevel';
 import ScoreRadar from './ScoreRadar';
@@ -32,6 +34,7 @@ export default function CompareView({ activePoint, names, states }: Props) {
       point,
       outside,
       scores: evaluation?.status === 'ok' ? evaluation.scores : null,
+      ranks: evaluation?.status === 'ok' ? evaluation.ranks : null,
       detail: outside ? null : (committed?.detail ?? null),
     };
   });
@@ -72,15 +75,19 @@ export default function CompareView({ activePoint, names, states }: Props) {
             {AXES.map((axis) => (
               <tr key={axis.id}>
                 <th scope="row">{axis.name}</th>
-                {columns.map(({ point, scores }) => (
+                {columns.map(({ point, scores, ranks }) => (
                   <td key={point} className="compare-score">
                     <ScoreValue score={scores?.[axis.id]} /> <ScoreLevel score={scores?.[axis.id]} />
+                    {ranks?.[axis.id] && <p className="score-rank">{rankText(ranks[axis.id]!)}</p>}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
+        {columns.some(({ ranks }) => ranks && Object.values(ranks).some((rank) => rank !== null)) && (
+          <p className="muted">{RANKING_NOTE}</p>
+        )}
       </section>
 
       <section className="card">

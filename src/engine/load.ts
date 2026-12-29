@@ -14,6 +14,7 @@ import {
   type DistrictFile,
   type HazardFile,
   type OsmFile,
+  type RankingFile,
   type RentFile,
 } from './files.ts';
 import {
@@ -34,6 +35,8 @@ export interface Dataset {
   grid: Uint16Array;
   /** 順序同 DISTRICTS；null 為載入失敗。 */
   rents: RentRecord[] | null;
+  /** 缺少時只是不顯示排名，不影響分數。 */
+  ranking: RankingFile | null;
   /** 尚未接入或載入失敗的來源。 */
   failedSources: SourceId[];
 }
@@ -114,7 +117,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
       () => null,
     );
 
-  const [district, hazard, rail, bus, youbike, incinerator, osm, air, airHistory, rents] =
+  const [district, hazard, rail, bus, youbike, incinerator, osm, air, airHistory, rents, ranking] =
     await Promise.all([
       readJson('district.json').then((data) =>
         unpackLayer(data as DistrictFile, (data as DistrictFile).district, DISTRICTS.length),
@@ -137,6 +140,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
       load('air', 'aqi.json', (data: AqiFile) => readAqi(data, now)),
       PENDING_SOURCES.includes('air') ? null : optional<AirHistoryFile>('air-history.json'),
       optional<RentFile>('rent.json'),
+      optional<RankingFile>('ranking.json'),
     ]);
 
   function add(kind: Kind, points: readonly Omit<Facility, 'id' | 'kind'>[] | null): void {
@@ -169,6 +173,7 @@ export async function loadDataset(readJson: ReadJson, now: Date): Promise<Datase
     airStations,
     grid,
     rents: rents?.length === DISTRICTS.length ? rents : null,
+    ranking: Object.values(ranking ?? {}).every((counts) => counts?.length === 101) ? ranking : null,
     failedSources,
   };
 }

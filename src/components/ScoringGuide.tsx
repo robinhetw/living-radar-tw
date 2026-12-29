@@ -1,5 +1,5 @@
 import { AXES, MISSING_TEXT, type AxisId } from '../config/axes';
-import { FAULT_NOTE, FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, ROAD_NAMES, SLOPE_TEXT } from '../config/labels';
+import { FAULT_NOTE, FLOOD_DEPTHS, KIND_NAMES, LIQUEFACTION_TEXT, RANKING_NOTE, ROAD_NAMES, SLOPE_TEXT } from '../config/labels';
 import {
   AIR,
   DISASTER,
@@ -125,7 +125,8 @@ export default function ScoringGuide() {
           行政區以 100 公尺方格判斷，採用方格內面積最大的區。約 0.7%
           的面積會因為靠近區界而顯示隔壁的區，租金也會跟著變。例如西門站在萬華區，卻顯示中正區。
         </li>
-        <li>權重與距離依常理設定，只用五個車站的真實資料檢查過，之後可能調整。</li>
+        <li>{RANKING_NOTE}同分的地點算一半；最高分有很多地點同分時，改寫有多少地點同分。</li>
+        <li>權重與距離依常理設定，並用雙北生活圈的分數分布檢查過，沒有官方標準，之後可能調整。</li>
       </ul>
       {AXES.map(({ id, name }) => (
         <section key={id}>

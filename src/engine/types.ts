@@ -3,6 +3,7 @@ import type { District } from '../config/districts.ts';
 import type { QUIET } from '../config/scoring.ts';
 import type { LatLng } from '../lib/geo.ts';
 import type { Cell } from '../lib/grid.ts';
+import type { Rank } from '../lib/rank.ts';
 import type { RentRecord } from '../lib/rent.ts';
 import type { Score } from '../lib/score.ts';
 
@@ -133,6 +134,8 @@ export type PointDetail = Record<FacilityAxis, FacilityDetail> & {
 };
 
 export type Scores = Record<AxisId, Score>;
+/** null 為沒有分數，或排名資料沒有載入。 */
+export type Ranks = Record<AxisId, Rank | null>;
 
 /** 計分的輸入，隨分數一起回傳供評分原因使用。null 為缺漏，距離 Infinity 為範圍內沒有。 */
 export interface AxisInputs {
@@ -151,7 +154,7 @@ export interface AxisInputs {
   disaster: HazardLevels | null;
 }
 
-export type Evaluation = { status: 'outside' } | { status: 'ok'; scores: Scores; inputs: AxisInputs };
+export type Evaluation = { status: 'outside' } | { status: 'ok'; scores: Scores; ranks: Ranks; inputs: AxisInputs };
 
 export interface Query {
   type: 'query';

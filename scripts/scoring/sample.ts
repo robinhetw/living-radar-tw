@@ -1,18 +1,11 @@
 /** 校正與相對排名共用的抽樣：雙北每 200m 一點，只留附近像一般住宅生活圈的地點。 */
-import { BBOX, METERS_PER_DEG_LAT, METERS_PER_DEG_LNG } from '../../src/config/scoring.ts';
+import { BBOX, METERS_PER_DEG_LAT, METERS_PER_DEG_LNG, RANKING } from '../../src/config/scoring.ts';
 import type { District } from '../../src/config/districts.ts';
 import type { AxisId } from '../../src/config/axes.ts';
 import { createEvaluator, districtAt } from '../../src/engine/evaluate.ts';
 import type { Dataset } from '../../src/engine/load.ts';
 import type { AxisInputs, Scores } from '../../src/engine/types.ts';
 import type { LatLng } from '../../src/lib/geo.ts';
-
-const STEP_M = 200;
-/**
- * 500m 內至少幾間便利商店才算生活圈。只要求「有公車站或便利商店」時，2.5 萬點多半在郊區與山區，
- * 採買的中位數是 0 分，用來校正或排名都會失真。
- */
-export const MIN_CONVENIENCE = 3;
 
 export interface Sample {
   position: LatLng;
@@ -25,7 +18,7 @@ export interface Sample {
 export function sampleAll(dataset: Dataset): Sample[] {
   const evaluate = createEvaluator(dataset);
   const samples: Sample[] = [];
-  const [stepLat, stepLng] = [STEP_M / METERS_PER_DEG_LAT, STEP_M / METERS_PER_DEG_LNG];
+  const [stepLat, stepLng] = [RANKING.stepM / METERS_PER_DEG_LAT, RANKING.stepM / METERS_PER_DEG_LNG];
   for (let lat = BBOX.minLat + stepLat / 2; lat < BBOX.maxLat; lat += stepLat) {
     for (let lng = BBOX.minLng + stepLng / 2; lng < BBOX.maxLng; lng += stepLng) {
       const position = { lat, lng };
@@ -40,7 +33,7 @@ export function sampleAll(dataset: Dataset): Sample[] {
 }
 
 export const isNeighborhood = ({ inputs }: Sample): boolean =>
-  (inputs.shopping.convenienceStores ?? 0) >= MIN_CONVENIENCE;
+  (inputs.shopping.convenienceStores ?? 0) >= RANKING.minConvenience;
 
 export interface Distribution {
   count: number;

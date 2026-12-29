@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { buildRanking } from '../../scripts/scoring/ranking.ts';
+import { AXES } from '../config/axes.ts';
 import { PENDING_SOURCES } from '../config/sources.ts';
 import { CALIBRATION_POINTS } from '../config/scoring.ts';
 import { GRID_COLS, GRID_ROWS } from '../lib/grid.ts';
@@ -35,6 +37,16 @@ test('districts without published rents stay empty', async () => {
   const wulai = evaluate({ lat: 24.8652, lng: 121.5505 }, [], true).detail;
   assert.equal(wulai?.district.name, '烏來區');
   assert.deepEqual(wulai.rent, { wholeUnit: null, studio: null });
+});
+
+test('the ranking matches the current formulas and data', async () => {
+  const dataset = await loadDataset(readCommitted, now);
+  assert.deepEqual(dataset.ranking, buildRanking(dataset), '請執行 npm run ranking');
+  const { evaluation } = createEvaluator(dataset)(CALIBRATION_POINTS[0], [], false);
+  assert.ok(evaluation.status === 'ok');
+  for (const { id } of AXES) assert.equal(evaluation.ranks[id] === null, evaluation.scores[id] === null, id);
+  const without = createEvaluator({ ...dataset, ranking: null })(CALIBRATION_POINTS[0], [], false);
+  assert.ok(without.evaluation.status === 'ok' && without.evaluation.ranks.transit === null);
 });
 
 test('a missing or broken file only marks its own source', async (t) => {

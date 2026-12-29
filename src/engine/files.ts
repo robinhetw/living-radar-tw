@@ -1,5 +1,7 @@
 /** public/data/ 內各檔案的格式。產生方式見 scripts/data/build.ts。 */
 import type { PackedLines, PackedPoints } from '../lib/packed.ts';
+import type { AxisId } from '../config/axes.ts';
+import type { ScoreCounts } from '../lib/rank.ts';
 import type { RentRecord } from '../lib/rent.ts';
 import type { OSM_KINDS, Pm25History, RoadClass } from './types.ts';
 
@@ -28,6 +30,9 @@ export interface AqiFile {
 
 /** 以測站 id 查詢。 */
 export type AirHistoryFile = Record<string, Pm25History>;
+
+/** 各軸的分數分布；尚未接入的軸沒有。產生方式見 scripts/scoring/ranking.ts。 */
+export type RankingFile = Partial<Record<AxisId, ScoreCounts>>;
 
 /** 順序同 DISTRICTS。 */
 export type RentFile = RentRecord[];
