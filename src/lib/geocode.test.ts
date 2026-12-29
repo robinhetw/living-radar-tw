@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { District } from '../config/districts.ts';
 import { GEOCODER_GAP_MS } from '../config/geocoder.ts';
 import { parseAddress } from './address.ts';
-import { cleanText, GeocodeError, parseCandidates, searchPlaces, type Place } from './geocode.ts';
+import { cleanText, GeocodeError, parseCandidates, parseRoadName, searchPlaces, type Place } from './geocode.ts';
 import { createNominatim } from './nominatim.ts';
 import { createRequestQueue } from './requestQueue.ts';
 
@@ -34,7 +34,7 @@ function services(...replies: unknown[][]) {
   };
 }
 const run = (text: string, s: ReturnType<typeof services>) => searchPlaces(text, s, new AbortController().signal);
-const labels = (places: Place[]) => places.map((p) => p.label);
+const labels = (places: Place[]) => places.map((p) => p.city + p.name);
 
 test('門牌數字前後補空格，全形、郵遞區號、鄰里與樓層一併整理', () => {
   for (const text of [
@@ -98,7 +98,7 @@ test('地名依臺灣的順序組成，同門牌只留一筆', async () => {
   const district = item({}, { name: '大安區' });
   const landmarks = await run('地標', services([market, ...shops, shops[0], district]));
   assert.ok(landmarks.status === 'found');
-  assert.deepEqual(landmarks.places.map((p) => [p.label, p.road]), [
+  assert.deepEqual(landmarks.places.map((p) => [p.city + p.name, p.road]), [
     ['士林夜市・士林區', ''],
     ['書店・大安區', '和平東路一段'],
     ['書店・大安區', '和平東路二段'],
@@ -151,6 +151,23 @@ test('文字移除控制與方向字元，並限制長度', () => {
   assert.equal(cleanText('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>');
   assert.equal([...cleanText('𠮷'.repeat(300))].length, 40);
   assert.equal(cleanText(5), '');
+});
+
+test('反向查詢只採用一般路名，其餘交給行政區', () => {
+  const at = { lat: 25.0337, lng: 121.5434 };
+  const name = (road: unknown, extra: object = {}) => parseRoadName(item({ road }, extra), at);
+  assert.equal(name('信義路三段'), '大安區信義路三段');
+  for (const road of ['羅斯福路三段128巷35弄', '市民大道四段', '象山步道', '中正橋', '永康街']) {
+    assert.equal(name(road), `大安區${road}`);
+  }
+  for (const road of ['信義路出口匝道', '板橋車站地下一樓', '台北地下街', '第二月台', '建國高架道路入口', '行人天橋', '機車引道', '', undefined, 5]) {
+    assert.equal(name(road), '', String(road));
+  }
+  // 太遠的路，以及不是雙北的行政區。
+  assert.equal(name('環山路', { lat: '25.0360' }), '');
+  assert.equal(parseRoadName(item({ road: '義一路', suburb: '中正區', city: '基隆市' }), at), '');
+  assert.equal(parseRoadName({ error: 'Unable to geocode' }, at), '');
+  for (const bad of [null, [], 'x', { lat: 'x' }]) assert.throws(() => parseRoadName(bad, at), GeocodeError);
 });
 
 // ---------------------------------------------------------------- 連線
@@ -230,6 +247,16 @@ test('查詢的參數與來源設定符合使用規範', async () => {
   assert.equal(bounded!.init.referrerPolicy, 'origin');
   assert.equal(bounded!.init.credentials, 'omit');
   assert.ok(anywhere!.at - bounded!.at >= GEOCODER_GAP_MS && GEOCODER_GAP_MS >= 1000);
+});
+
+test('反向查詢只送出捨入後的座標', async () => {
+  const { nominatim, requests } = client(() => json(ROAD));
+  const name = await nominatim.reverse({ lat: 25.03372184, lng: 121.54337934 }, signal);
+  assert.equal(name, '大安區復興南路一段');
+  const { pathname, searchParams } = requests[0]!.url;
+  assert.equal(pathname, '/reverse');
+  assert.deepEqual([searchParams.get('lat'), searchParams.get('lon')], ['25.0337', '121.5434']);
+  assert.equal(requests[0]!.init.referrerPolicy, 'origin');
 });
 
 test('結果與查無結果都快取，錯誤與格式不對的回應不快取', async () => {

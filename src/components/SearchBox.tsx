@@ -129,9 +129,10 @@ export default function SearchBox({ activePoint, points, locate, onPick }: Props
           <>
             <ul aria-label={`搜尋結果，選擇後設為地點 ${activePoint}`}>
               {state.places.map((place) => (
-                <li key={`${place.label} ${place.road}`}>
+                <li key={`${place.city}${place.name} ${place.road}`}>
                   <button type="button" onClick={() => pick(place)}>
-                    {place.label}
+                    {place.city}
+                    {place.name}
                     {place.road && <span className="muted">{place.road}</span>}
                   </button>
                 </li>

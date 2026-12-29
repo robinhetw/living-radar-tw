@@ -93,7 +93,7 @@ export const DATA_CREDITS: readonly DataCredit[] = [
     ...ODBL,
   },
   {
-    use: '地址搜尋',
+    use: '地址搜尋與路名',
     agency: 'OpenStreetMap 貢獻者',
     dataset: 'Nominatim',
     version: '使用時即時查詢',

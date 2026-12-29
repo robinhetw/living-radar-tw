@@ -1,7 +1,8 @@
 /** Nominatim 的連線：排隊、逾時、快取與錯誤分類。回應內容由 geocode.ts 驗證。 */
 import { GEOCODER_GAP_MS, GEOCODER_ORIGIN, GEOCODER_TIMEOUT_MS, MAX_RESULTS } from '../config/geocoder.ts';
 import { BBOX } from '../config/scoring.ts';
-import { GeocodeError, parseCandidates } from './geocode.ts';
+import type { LatLng } from './geo.ts';
+import { GeocodeError, parseCandidates, parseRoadName } from './geocode.ts';
 import { createRequestQueue, type Clock } from './requestQueue.ts';
 
 /** 正常回應約 4KB，超過這個長度就不處理。 */
@@ -111,6 +112,14 @@ export function createNominatim({
           ...(isBounded && { viewbox: VIEWBOX, bounded: 1 }),
         },
         parseCandidates,
+        signal,
+      ),
+    /** 位置最近的路段。zoom 17 為主要與次要道路的層級，較少回傳建築物。 */
+    reverse: (position: LatLng, signal: AbortSignal) =>
+      request(
+        'reverse',
+        { lat: position.lat.toFixed(4), lon: position.lng.toFixed(4), zoom: 17 },
+        (data) => parseRoadName(data, position),
         signal,
       ),
   };

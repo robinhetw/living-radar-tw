@@ -2,7 +2,7 @@
 import { MAX_RESULTS } from '../config/geocoder.ts';
 import { DISTRICTS, type District } from '../config/districts.ts';
 import { houseKey, parseAddress } from './address.ts';
-import type { LatLng } from './geo.ts';
+import { distanceM, type LatLng } from './geo.ts';
 
 export type GeocodeFailure = 'busy' | 'timeout' | 'network' | 'invalid';
 
@@ -24,7 +24,10 @@ export interface Candidate extends LatLng {
 }
 
 export interface Place extends LatLng {
-  label: string;
+  /** 作為地點名稱，不含縣市。 */
+  name: string;
+  /** 名稱是地址時的縣市，顯示在名稱前；地標為空字串。 */
+  city: string;
   /** 地標所在的路，用來區分同名的地點。 */
   road: string;
 }
@@ -79,22 +82,41 @@ export function parseCandidates(data: unknown): Candidate[] {
 }
 
 function toPlace({ lat, lng, name, house, road }: Candidate, district: District, isAddress: boolean): Place {
-  const area = `${district.city.replace('台', '臺')}${district.name}`;
   if (name && name !== road && !(isAddress && road)) {
-    return { lat, lng, label: name === district.name ? area : `${name}・${district.name}`, road };
+    if (name !== district.name) {
+      return { lat, lng, name: `${name}・${district.name}`, city: '', road };
+    }
   }
   const number = house && road ? `${house.replace(/號$/, '')}號` : '';
-  return { lat, lng, label: `${area}${road}${number}`, road: '' };
+  const city = district.city.replace('台', '臺');
+  return { lat, lng, name: `${district.name}${road}${number}`, city, road: '' };
 }
 
 /** 同一個門牌會因郵遞區號不同而重複出現。 */
 function withoutDuplicates(places: Place[]): Place[] {
   const seen = new Map<string, Place>();
   for (const place of places) {
-    const key = `${place.label}\n${place.road}`;
+    const key = `${place.city}${place.name}\n${place.road}`;
     if (!seen.has(key)) seen.set(key, place);
   }
   return [...seen.values()].slice(0, MAX_RESULTS);
+}
+
+/** 結尾要像路名，而且不是匝道、地下層、月台或出入口。 */
+const USABLE_ROAD = /^(?!.*(?:地下|匝道|月台|出口|入口|天橋|連絡道)).+(?:[路街段巷弄橋]|[大步]道)$/;
+/** 最近的路比這更遠時（例如山區），路名會誤導。 */
+const MAX_ROAD_DISTANCE_M = 200;
+
+/** 反向查詢的「區＋路段」；沒有適合的路名時為空字串。 */
+export function parseRoadName(data: unknown, position: LatLng): string {
+  // 海上等沒有資料的位置。
+  if (typeof data === 'object' && data !== null && 'error' in data) return '';
+  const candidate = parseCandidate(data);
+  if (!candidate) throw new GeocodeError('invalid');
+  const { road, district } = candidate;
+  const isUsable =
+    district && USABLE_ROAD.test(road) && distanceM(candidate, position) <= MAX_ROAD_DISTANCE_M;
+  return isUsable ? `${district.name}${road}` : '';
 }
 
 /** 依序：雙北內的完整查詢 → 去掉門牌只查路段 → 全臺灣。每一步最多一次連線。 */

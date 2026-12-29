@@ -1,7 +1,7 @@
 import { AXES, type PointId } from '../config/axes';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
-import { formatPosition, pointName } from '../lib/pointName';
+import { formatPosition } from '../lib/pointName';
 import { axisReason } from '../lib/reason';
 import DetailsList from './DetailsList';
 import OutsideNotice from './OutsideNotice';
@@ -13,12 +13,13 @@ import ScoreValue from './ScoreValue';
 type Props = {
   point: PointId;
   position: LatLng;
+  name: string;
   state: PointState;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
 };
 
-export default function PointView({ point, position, state, selectedId, onSelect }: Props) {
+export default function PointView({ point, position, name, state, selectedId, onSelect }: Props) {
   const { evaluation, committed } = state;
   const scored = evaluation?.status === 'ok' ? evaluation : null;
   const scores = scored?.scores ?? null;
@@ -28,8 +29,8 @@ export default function PointView({ point, position, state, selectedId, onSelect
       <div className="place-heading">
         <span className={`point-badge is-${point.toLowerCase()}`}>{point}</span>
         <div>
-          <p className="place-name">{pointName(position)}</p>
-          <p className="muted">{formatPosition(position)}</p>
+          <p className="place-name">{name}</p>
+          {formatPosition(position) !== name && <p className="muted">{formatPosition(position)}</p>}
         </div>
       </div>
       {evaluation?.status === 'outside' ? (
@@ -38,7 +39,7 @@ export default function PointView({ point, position, state, selectedId, onSelect
         <>
           <section className="card">
             <h2>六軸評分</h2>
-            <ScoreRadar point={point} scores={scores} />
+            <ScoreRadar point={point} name={name} scores={scores} />
             <dl className="score-list">
               {AXES.map((axis) => (
                 <div key={axis.id}>

@@ -19,6 +19,7 @@ import {
 } from './engine/types';
 import { useEngine } from './engine/useEngine';
 import { nearestDistanceM, roundPosition, type LatLng } from './lib/geo';
+import { usePlaceNames } from './lib/usePlaceNames';
 import { buildShareUrl, parseUrlState } from './lib/urlState';
 
 const TOAST_MS = 6000;
@@ -66,6 +67,7 @@ export default function App() {
   const hasInteracted = useRef(false);
 
   const { states, features, failed, queryLive, locate } = useEngine(points, failedSources);
+  const { names, remember } = usePlaceNames(points, states);
   const { committed } = states[activePoint];
   /** 剪貼簿失敗時要手動複製的連結。 */
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -168,11 +170,15 @@ export default function App() {
             activePoint={activePoint}
             points={points}
             locate={locate}
-            onPick={(place) => commitPosition(activePoint, roundPosition(place))}
+            onPick={(place) => {
+              remember(place, place.name);
+              commitPosition(activePoint, roundPosition(place));
+            }}
           />
         )}
         <MapView
           points={points}
+          names={names}
           activePoint={activePoint}
           features={features}
           listTarget={listTarget}
@@ -203,6 +209,7 @@ export default function App() {
         />
         <SidePanel
           points={points}
+          names={names}
           states={states}
           engineFailed={failed}
           activePoint={activePoint}

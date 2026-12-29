@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { AXES, OUTSIDE_TEXT, type PointId } from '../config/axes';
 import type { PointState } from '../engine/useEngine';
 import type { LatLng } from '../lib/geo';
-import { pointName } from '../lib/pointName';
 import CompareView from './CompareView';
 import PointSwitch from './PointSwitch';
 import PointView from './PointView';
@@ -12,6 +11,7 @@ import ScoreValue from './ScoreValue';
 
 type Props = {
   points: Record<PointId, LatLng>;
+  names: Record<PointId, string>;
   states: Record<PointId, PointState>;
   engineFailed: boolean;
   activePoint: PointId;
@@ -29,7 +29,7 @@ type Props = {
 
 /** 桌機為固定側欄；手機為底部抽屜，expanded 只影響手機版面（見 styles.css）。 */
 export default function SidePanel(props: Props) {
-  const { points, states, activePoint, expanded, comparing } = props;
+  const { points, names, states, activePoint, expanded, comparing } = props;
   const { evaluation } = states[activePoint];
 
   function toggleCompare() {
@@ -49,7 +49,7 @@ export default function SidePanel(props: Props) {
       >
         <span className="drawer-toggle-title">
           <span className={`point-badge is-${activePoint.toLowerCase()}`}>{activePoint}</span>
-          <span className="drawer-toggle-place">{pointName(points[activePoint])}</span>
+          <span className="drawer-toggle-place">{names[activePoint]}</span>
           <span className="drawer-toggle-action">{expanded ? '收合 ▼' : '展開明細 ▲'}</span>
         </span>
         {evaluation?.status === 'outside' ? (
@@ -91,11 +91,12 @@ export default function SidePanel(props: Props) {
       <div key={comparing ? 'compare' : 'point'} className="panel-body" id="panel-body">
         <QuickJump point={activePoint} position={points[activePoint]} onJump={props.onJump} />
         {comparing ? (
-          <CompareView activePoint={activePoint} points={points} states={states} />
+          <CompareView activePoint={activePoint} names={names} states={states} />
         ) : (
           <PointView
             point={activePoint}
             position={points[activePoint]}
+            name={names[activePoint]}
             state={states[activePoint]}
             selectedId={props.selectedId}
             onSelect={props.onSelect}

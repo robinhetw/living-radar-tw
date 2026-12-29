@@ -64,6 +64,8 @@ export interface MapEvents {
 
 export interface MapController {
   setPoints(points: Record<PointId, LatLng>, active: PointId): void;
+  /** 只供螢幕報讀，不顯示在地圖上。 */
+  setNames(names: Record<PointId, string>): void;
   setFeatures(facilities: Facility[], roads: Road[]): void;
   setTarget(target: Facility | null): void;
   /** 標示的設施或目前地點不在畫面內時，移動地圖讓兩者都看得到。 */
@@ -96,7 +98,6 @@ function createPinElement(id: PointId): HTMLElement {
   element.className = `map-pin is-${id.toLowerCase()}`;
   element.tabIndex = 0;
   element.setAttribute('role', 'button');
-  element.setAttribute('aria-label', `地點 ${id}，按 Enter 切換到此地點，用方向鍵移動`);
   const svg = document.createElementNS(svgNs, 'svg');
   svg.setAttribute('viewBox', '0 0 32 42');
   svg.setAttribute('aria-hidden', 'true');
@@ -494,6 +495,12 @@ export function createMapController(
         map.setPaintProperty('app-circle-line', 'line-color', POINT_COLORS[active]);
       }
       if (!dragging && needsReveal(points[active])) fitCircle();
+    },
+    setNames(names) {
+      for (const id of POINT_IDS) {
+        const label = `地點 ${id}（${names[id]}），按 Enter 切換到此地點，用方向鍵移動`;
+        pins[id].getElement().setAttribute('aria-label', label);
+      }
     },
     setFeatures(facilities, roads) {
       facilityById = new Map(facilities.map((f) => [f.id, f]));

@@ -2,8 +2,6 @@ import { Fragment } from 'react';
 import { AXES, MISSING_TEXT, NO_VALUE, OUTSIDE_TEXT, POINT_IDS, type PointId } from '../config/axes';
 import { formatRent, RENT_NOT_PUBLISHED, RENT_PERCENTILES, RENT_TYPES } from '../config/rent';
 import type { PointState } from '../engine/useEngine';
-import type { LatLng } from '../lib/geo';
-import { pointName } from '../lib/pointName';
 import type { RentRecord } from '../lib/rent';
 import RentNotes from './RentNotes';
 import ScoreLevel from './ScoreLevel';
@@ -12,7 +10,7 @@ import ScoreValue from './ScoreValue';
 
 type Props = {
   activePoint: PointId;
-  points: Record<PointId, LatLng>;
+  names: Record<PointId, string>;
   states: Record<PointId, PointState>;
 };
 
@@ -26,7 +24,7 @@ function rentText(rent: RentRecord | null, type: keyof RentRecord, percentile: n
   return entry ? formatRent(entry.percentiles[percentile]) : RENT_NOT_PUBLISHED;
 }
 
-export default function CompareView({ activePoint, points, states }: Props) {
+export default function CompareView({ activePoint, names, states }: Props) {
   const columns = POINT_IDS.map((point) => {
     const { evaluation, committed } = states[point];
     const outside = evaluation?.status === 'outside';
@@ -47,12 +45,12 @@ export default function CompareView({ activePoint, points, states }: Props) {
             <div key={point} className={point === activePoint ? 'is-active' : undefined}>
               <p className="compare-place">
                 <Badge point={point} />
-                {pointName(points[point])}
+                <span>{names[point]}</span>
               </p>
               {outside ? (
                 <p className="compare-outside">{OUTSIDE_TEXT}</p>
               ) : (
-                <ScoreRadar point={point} scores={scores} compact />
+                <ScoreRadar point={point} name={names[point]} scores={scores} compact />
               )}
               <p className="compare-state">{point === activePoint ? '目前編輯' : ''}</p>
             </div>
