@@ -13,6 +13,25 @@ export function isSettled(position: LatLng, { committed }: PointState): boolean 
   return committed?.position.lat === lat && committed.position.lng === lng;
 }
 
+/**
+ * 要不要把位置送去查路名。範圍外、車站與已知名稱的位置不送；曾是常用地點的也不送，
+ * 因為很可能是住家或公司，刪除常用地點不該讓座標傳出去。
+ */
+export function needsRoadName(
+  position: LatLng,
+  state: PointState,
+  known: ReadonlyMap<string, string>,
+  everSaved: ReadonlySet<string>,
+): boolean {
+  const key = formatPosition(position);
+  return (
+    Boolean(isSettled(position, state) && state.committed?.detail) &&
+    presetName(position) === undefined &&
+    !known.has(key) &&
+    !everSaved.has(key)
+  );
+}
+
 /** 依序為常用地點的名稱、站名、查到的地名、行政區、座標。拖曳中的分數不屬於原本的地點，因此不顯示地名。 */
 export function chooseName(
   position: LatLng,

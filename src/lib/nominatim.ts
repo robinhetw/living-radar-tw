@@ -49,6 +49,8 @@ export function createNominatim({
       const response = await send(url, {
         signal: AbortSignal.any([signal, timeout]),
         credentials: 'omit',
+        // 不留在瀏覽器的 HTTP 快取，結果只存在這個分頁的 sessionStorage。
+        cache: 'no-store',
         // 規範要求可辨識的來源。只送出網站來源，不含路徑與帶座標的查詢字串。
         referrerPolicy: 'origin',
       });

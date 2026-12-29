@@ -277,6 +277,7 @@ test('查詢的參數與來源設定符合使用規範', async () => {
   assert.equal(anywhere!.url.searchParams.has('bounded'), false);
   assert.equal(bounded!.init.referrerPolicy, 'origin');
   assert.equal(bounded!.init.credentials, 'omit');
+  assert.equal(bounded!.init.cache, 'no-store');
   assert.ok(anywhere!.at - bounded!.at >= GEOCODER_GAP_MS && GEOCODER_GAP_MS >= 1000);
 });
 
@@ -288,6 +289,7 @@ test('反向查詢只送出捨入後的座標', async () => {
   assert.equal(pathname, '/reverse');
   assert.deepEqual([searchParams.get('lat'), searchParams.get('lon')], ['25.0337', '121.5434']);
   assert.equal(requests[0]!.init.referrerPolicy, 'origin');
+  assert.equal(requests[0]!.init.cache, 'no-store');
 });
 
 test('結果與查無結果都快取，錯誤與格式不對的回應不快取', async () => {
