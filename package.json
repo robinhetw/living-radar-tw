@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/size.ts",
+    "scores": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/scoring/report.ts",
     "data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/data/build.ts",
     "data:check": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/data/check.ts"
   },
